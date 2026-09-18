@@ -4,7 +4,6 @@ public class RecipePolicy {
         if (from == null || to == null) {
             throw new IllegalArgumentException("Status cannot be null");
         }
-
         if (from == RecipeStatus.DRAFT && to == RecipeStatus.MODERATION) {
             return to;
         }
