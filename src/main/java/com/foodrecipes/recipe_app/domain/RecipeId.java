@@ -1,3 +1,5 @@
+package com.foodrecipes.recipe_app.domain;
+
 public record RecipeId(String value) {
     public RecipeId {
         if (value == null || value.isBlank()) {
