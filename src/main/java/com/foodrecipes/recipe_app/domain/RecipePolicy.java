@@ -1,3 +1,5 @@
+package com.foodrecipes.recipe_app.domain;
+
 public class RecipePolicy {
 
     public RecipeStatus move(RecipeStatus from, RecipeStatus to) {
