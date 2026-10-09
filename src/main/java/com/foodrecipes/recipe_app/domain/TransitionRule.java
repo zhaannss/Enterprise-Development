@@ -1,7 +1,6 @@
 package com.foodrecipes.recipe_app.domain;
 
-public final class
-TransitionRule implements Rule {
+public final class TransitionRule implements Rule {
 
     private final RecipePolicy policy;
 

@@ -1,3 +1,5 @@
+package com.foodrecipes.recipe_app.domain;
+
 public record RecipeAccount(String username, String password) {
 
     public RecipeAccount {
