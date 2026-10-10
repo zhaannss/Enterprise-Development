@@ -1,0 +1,10 @@
+# Runs only PostgreSQL for local development and tests. The app itself is not containerised.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: css
+      POSTGRES_USER: css
+      POSTGRES_PASSWORD: css
+    ports:
+      - "5432:5432"
