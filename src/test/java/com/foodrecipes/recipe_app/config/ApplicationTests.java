@@ -1,13 +1,12 @@
-package com.foodrecipes.recipe_app;
+package com.foodrecipes.recipe_app.config;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class RecipeAppApplicationTests {
+class ApplicationTests {
 
-	@Test
-	void contextLoads() {
-	}
-
+    @Test
+    void contextLoads() {
+    }
 }
