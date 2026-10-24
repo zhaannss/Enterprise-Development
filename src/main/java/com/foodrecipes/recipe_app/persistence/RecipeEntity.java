@@ -33,7 +33,6 @@ public class RecipeEntity {
     private Instant createdAt;
 
     protected RecipeEntity() {
-
     }
 
     public RecipeEntity(RecipeId id, String businessKey, RecipeStatus status, String title) {
