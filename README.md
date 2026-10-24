@@ -1,18 +1,19 @@
 # recipe-app
 
-Food recipes product from Lab 1. Lab 2 joins Spring Boot to the same domain types. Lab 3 adds tests, a hand-written PostgreSQL schema and a JDBC repository.
+Food recipes product from Lab 1. Lab 2 joins Spring Boot to the same domain types. Lab 3 adds tests, a hand-written PostgreSQL schema and a JDBC repository. The JDBC repository is now replaced by JPA (Hibernate), and the schema is applied by Flyway.
 
 ## Package Architecture Diagram
 
 ```
   dto             client               handler          persistence        config
-  (JSON later)    LoggingRecipe-       (HTTP week 9)    RecipeJdbc         Application
-                  Notifier                              (JdbcTemplate)     RecipeService
+  (JSON later)    LoggingRecipe-       (HTTP week 9)    RecipeEntity       Application
+                  Notifier                              RecipeRepository   RecipeService
+                                                        (JPA)
                                                                            RecipeRegistrationService
        \               \                   |                /                    |
         \               \                  |               /             injects Rule,
          \               \                 |              /              RecipeNotifier,
-                                  domain                                 RecipeJdbc
+                                  domain                                 RecipeRepository
            RecipeId   RecipeStatus   RecipePolicy   DuplicateRecipe
            Rule + TransitionRule + RejectedStopRule
            RecipeNotifier (outbound port)
@@ -25,7 +26,7 @@ Arrows point **inward**. Domain never imports `org.springframework` or `java.sql
 
 - `domain` — Recipe entity types (`RecipeId`, `RecipeStatus`, `RecipeAccount`, `RecipeSaved`), business policy (`RecipePolicy`), invariant rules (`Rule`, `TransitionRule`, `RejectedStopRule`), the `DuplicateRecipe` domain error and the `RecipeNotifier` outbound port. Pure Java, zero framework imports.
 - `config` — Spring configuration (`Application`, `@Bean` definition chain in `RecipeRulesConfig`) and the services: `RecipeService` (status moves, notifies on publish) and `RecipeRegistrationService` (`@Transactional`, turns a duplicate key into `DuplicateRecipe`).
-- `persistence` — `RecipeJdbc`, a `JdbcTemplate` repository. Runs the `INSERT` and the `count` with `?` placeholders and maps the `status` text column to `RecipeStatus`.
+- `persistence` — JPA layer: `RecipeEntity` (`@Entity` mapped to the `recipe` table, status stored as text via `@Enumerated(STRING)`), `RecipeRepository` (Spring Data `JpaRepository` with `countByBusinessKey` / `findByBusinessKey`) and `JpaConfig` (entity and repository scanning). JPA annotations stay here, never in `domain`.
 - `client` — `LoggingRecipeNotifier`, the current adapter for the `RecipeNotifier` port (logs only; HTTP later).
 - `dto` — Vendor payload mapping (`VendorRecipeStatusDto`) converting external status representations to domain `RecipeStatus`.
 - `handler` — Placeholder package for future HTTP controller endpoints (Lab 9).
@@ -43,7 +44,7 @@ The database `CHECK` lists exactly these four statuses.
 
 ## Database
 
-The table is written by hand in [`src/main/resources/db/schema.sql`](src/main/resources/db/schema.sql). Nothing generates it (no JPA, no Flyway).
+The table is written by hand as a Flyway migration in [`src/main/resources/db/migration/V1__create_recipe_table.sql`](src/main/resources/db/migration/V1__create_recipe_table.sql). Flyway applies it on startup and records it in `flyway_schema_history`. Hibernate does not create tables: `spring.jpa.hibernate.ddl-auto=validate` only checks that `RecipeEntity` matches the table. A schema change is a new file (`V2__...sql`); never edit an applied migration.
 
 | Column | Meaning |
 | :--- | :--- |
@@ -67,7 +68,13 @@ Start PostgreSQL only (the app itself is not containerised):
 docker compose up -d
 ```
 
-Run verification and tests (the tests apply `schema.sql` to a clean table themselves):
+If your database still has the old Lab 3 `recipe` table, Flyway refuses to start ("non-empty schema ... no schema history table"). Reset the local database once:
+```bash
+docker compose down -v
+docker compose up -d
+```
+
+Run verification and tests (Flyway creates the table; each test empties it first):
 ```bash
 mvn -q verify
 ```
