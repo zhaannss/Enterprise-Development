@@ -11,8 +11,15 @@ public class LoggingRecipeNotifier implements RecipeNotifier {
 
     private static final Logger log = LoggerFactory.getLogger(LoggingRecipeNotifier.class);
 
+    private final DownstreamProperties downstream;
+
+    public LoggingRecipeNotifier(DownstreamProperties downstream) {
+        this.downstream = downstream;
+    }
+
     @Override
     public void published(RecipeId id) {
-        log.info("Recipe {} published", id.value());
+        log.info("Recipe {} published (would notify {} within {})",
+                id.value(), downstream.baseUrl(), downstream.timeout());
     }
 }

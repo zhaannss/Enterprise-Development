@@ -1,7 +1,9 @@
 package com.foodrecipes.recipe_app.config;
 
 import com.foodrecipes.recipe_app.domain.DuplicateRecipe;
+import com.foodrecipes.recipe_app.domain.Recipe;
 import com.foodrecipes.recipe_app.domain.RecipeId;
+import com.foodrecipes.recipe_app.domain.RecipeNotFound;
 import com.foodrecipes.recipe_app.domain.RecipeStatus;
 import com.foodrecipes.recipe_app.persistence.RecipeEntity;
 import com.foodrecipes.recipe_app.persistence.RecipeRepository;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.SQLException;
+import java.util.UUID;
 
 @Service
 public class RecipeRegistrationService {
@@ -21,7 +24,7 @@ public class RecipeRegistrationService {
     }
 
     @Transactional
-    public void register(RecipeId id, String businessKey, String title) {
+    public Recipe register(RecipeId id, String businessKey, String title) {
         if (id == null) {
             throw new IllegalArgumentException("Recipe ID cannot be null");
         }
@@ -32,6 +35,14 @@ public class RecipeRegistrationService {
         } catch (DataIntegrityViolationException ex) {
             throw translate(ex, businessKey);
         }
+        return new Recipe(id, businessKey, RecipeStatus.DRAFT, title);
+    }
+
+    @Transactional(readOnly = true)
+    public Recipe find(RecipeId id) {
+        return recipes.findById(UUID.fromString(id.value()))
+                .map(RecipeRegistrationService::toRecipe)
+                .orElseThrow(() -> new RecipeNotFound(id));
     }
 
     @Transactional
@@ -42,6 +53,11 @@ public class RecipeRegistrationService {
         } catch (DataIntegrityViolationException ex) {
             throw translate(ex, businessKey);
         }
+    }
+
+    private static Recipe toRecipe(RecipeEntity entity) {
+        return new Recipe(new RecipeId(entity.getId().toString()),
+                entity.getBusinessKey(), entity.getStatus(), entity.getTitle());
     }
 
     private static RuntimeException translate(DataIntegrityViolationException ex, String businessKey) {
