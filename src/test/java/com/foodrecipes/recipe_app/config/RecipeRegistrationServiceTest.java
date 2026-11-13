@@ -1,6 +1,8 @@
 package com.foodrecipes.recipe_app.config;
 
 import com.foodrecipes.recipe_app.domain.DuplicateRecipe;
+import com.foodrecipes.recipe_app.domain.Recipe;
+import com.foodrecipes.recipe_app.domain.RecipeNotFound;
 import com.foodrecipes.recipe_app.domain.RecipeId;
 import com.foodrecipes.recipe_app.domain.RecipeStatus;
 import com.foodrecipes.recipe_app.persistence.RecipeEntity;
@@ -56,5 +58,17 @@ class RecipeRegistrationServiceTest {
     void blankBusinessKeyIsRejectedInJava(String businessKey) {
         assertThrows(IllegalArgumentException.class,
                 () -> service.register(RecipeId.newId(), businessKey, "Manti"));
+    }
+
+    @Test
+    void findReturnsTheRegisteredRecipe() {
+        RecipeId id = RecipeId.newId();
+        service.register(id, "RC-8", "Lagman");
+        assertEquals(new Recipe(id, "RC-8", RecipeStatus.DRAFT, "Lagman"), service.find(id));
+    }
+
+    @Test
+    void findOfAnUnknownIdThrowsNotFound() {
+        assertThrows(RecipeNotFound.class, () -> service.find(RecipeId.newId()));
     }
 }
