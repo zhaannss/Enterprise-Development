@@ -3,7 +3,6 @@
 Food recipes product from Lab 1. Lab 2 joins Spring Boot to the same domain types. Lab 3 adds tests, a hand-written PostgreSQL schema and a JDBC repository. The JDBC repository is now replaced by JPA (Hibernate), and the schema is applied by Flyway.
 
 ## Package Architecture Diagram
-
 ```
   dto             client               handler            persistence        config
   (JSON later)    LoggingRecipe-       RecipeController   RecipeEntity       Application
