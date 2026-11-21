@@ -42,6 +42,14 @@ public class RecipeEntity {
         this.title = title;
     }
 
+    /** Called only after the domain rules allowed the move. */
+    public void changeStatus(RecipeStatus next) {
+        if (next == null) {
+            throw new IllegalArgumentException("Status cannot be null");
+        }
+        this.status = next;
+    }
+
     public UUID getId() {
         return id;
     }

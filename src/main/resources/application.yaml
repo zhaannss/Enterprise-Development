@@ -36,5 +36,7 @@ info:
     description: Recipe moderation service
 
 app:
+  jwt:
+    issuer: recipe-app
   downstream:
     timeout: 2s

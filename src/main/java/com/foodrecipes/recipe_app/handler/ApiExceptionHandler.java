@@ -1,6 +1,7 @@
 package com.foodrecipes.recipe_app.handler;
 
 import com.foodrecipes.recipe_app.domain.DuplicateRecipe;
+import com.foodrecipes.recipe_app.domain.IllegalTransition;
 import com.foodrecipes.recipe_app.domain.RecipeNotFound;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -8,6 +9,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -56,6 +59,23 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DuplicateRecipe.class)
     ResponseEntity<ErrorResponse> duplicate(DuplicateRecipe ex, HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, "DUPLICATE", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(IllegalTransition.class)
+    ResponseEntity<ErrorResponse> illegalTransition(IllegalTransition ex, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "ILLEGAL_TRANSITION", ex.getMessage(), request);
+    }
+
+    /** Unknown user and wrong password are one answer, so a caller cannot tell which names exist. */
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<ErrorResponse> badLogin(HttpServletRequest request) {
+        return error(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "bad username or password", request);
+    }
+
+    /** {@code @PreAuthorize} on the service denies inside the controller call, after the filters. */
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<ErrorResponse> forbidden(HttpServletRequest request) {
+        return error(HttpStatus.FORBIDDEN, "FORBIDDEN", "not allowed for your role", request);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
