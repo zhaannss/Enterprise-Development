@@ -33,7 +33,6 @@ public class RecipeEntity {
     private Instant createdAt;
 
     protected RecipeEntity() {
-
     }
 
     public RecipeEntity(RecipeId id, String businessKey, RecipeStatus status, String title) {
@@ -41,6 +40,14 @@ public class RecipeEntity {
         this.businessKey = businessKey;
         this.status = status;
         this.title = title;
+    }
+
+    /** Called only after the domain rules allowed the move. */
+    public void changeStatus(RecipeStatus next) {
+        if (next == null) {
+            throw new IllegalArgumentException("Status cannot be null");
+        }
+        this.status = next;
     }
 
     public UUID getId() {
