@@ -2,20 +2,26 @@ package com.foodrecipes.recipe_app.handler;
 
 import com.foodrecipes.recipe_app.config.Application;
 import com.foodrecipes.recipe_app.config.RecipeRegistrationService;
+import com.foodrecipes.recipe_app.config.RecipeService;
+import com.foodrecipes.recipe_app.config.SecurityConfig;
 import com.foodrecipes.recipe_app.domain.DuplicateRecipe;
 import com.foodrecipes.recipe_app.domain.Recipe;
 import com.foodrecipes.recipe_app.domain.RecipeId;
 import com.foodrecipes.recipe_app.domain.RecipeNotFound;
 import com.foodrecipes.recipe_app.domain.RecipeStatus;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -24,21 +30,37 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static com.foodrecipes.recipe_app.handler.TestTokens.junior;
+import static com.foodrecipes.recipe_app.handler.TestTokens.secured;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(RecipeController.class)
 @ContextConfiguration(classes = Application.class)
+@Import(SecurityConfig.class)
 class RecipeControllerTest {
 
     private static final String RECIPES = "/api/v1/recipes";
 
     @Autowired
+    private WebApplicationContext context;
+
     private MockMvc mvc;
 
     @MockitoBean
     private RecipeRegistrationService service;
+
+    @MockitoBean
+    private RecipeService lifecycle;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @BeforeEach
+    void withTheSecurityChain() {
+        mvc = secured(context);
+    }
 
     private static String body(String businessKey, String title) {
         return "{\"businessKey\":\"" + businessKey + "\",\"title\":\"" + title + "\"}";
@@ -53,7 +75,7 @@ class RecipeControllerTest {
     void validBodyIs201WithLocationEndingInTheId() throws Exception {
         serviceRegistersAsDraft();
 
-        MockHttpServletResponse response = mvc.perform(post(RECIPES)
+        MockHttpServletResponse response = mvc.perform(post(RECIPES).with(junior())
                         .contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "Pancakes")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.businessKey").value("RC-1042"))
@@ -69,14 +91,14 @@ class RecipeControllerTest {
     @Test
     void titleOf120CharactersIsAccepted() throws Exception {
         serviceRegistersAsDraft();
-        mvc.perform(post(RECIPES).contentType(MediaType.APPLICATION_JSON).content(body("RC-1", "a".repeat(120))))
+        mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON).content(body("RC-1", "a".repeat(120))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("a".repeat(120)));
     }
 
     @Test
     void blankTitleIs400AndTheServiceIsNotCalled() throws Exception {
-        mvc.perform(post(RECIPES).contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "")))
+        mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION"))
                 .andExpect(jsonPath("$.message").value("title must not be blank"));
@@ -85,7 +107,7 @@ class RecipeControllerTest {
 
     @Test
     void titleOfOnlySpacesIs400() throws Exception {
-        mvc.perform(post(RECIPES).contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "   ")))
+        mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "   ")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("title must not be blank"));
         verifyNoInteractions(service);
@@ -93,7 +115,7 @@ class RecipeControllerTest {
 
     @Test
     void blankBusinessKeyIs400() throws Exception {
-        mvc.perform(post(RECIPES).contentType(MediaType.APPLICATION_JSON).content(body("", "Pancakes")))
+        mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON).content(body("", "Pancakes")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("business key must not be blank"));
         verifyNoInteractions(service);
@@ -101,7 +123,7 @@ class RecipeControllerTest {
 
     @Test
     void titleOf121CharactersIs400() throws Exception {
-        mvc.perform(post(RECIPES).contentType(MediaType.APPLICATION_JSON).content(body("RC-1", "a".repeat(121))))
+        mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON).content(body("RC-1", "a".repeat(121))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION"))
                 .andExpect(jsonPath("$.message").value("title size must be between 0 and 120"));
@@ -110,14 +132,14 @@ class RecipeControllerTest {
 
     @Test
     void bodyThatIsNotJsonIs400() throws Exception {
-        mvc.perform(post(RECIPES).contentType(MediaType.APPLICATION_JSON).content("not json"))
+        mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON).content("not json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("body must be JSON"));
     }
 
     @Test
     void wrongContentTypeIs415() throws Exception {
-        mvc.perform(post(RECIPES).contentType(MediaType.TEXT_PLAIN).content("Pancakes"))
+        mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.TEXT_PLAIN).content("Pancakes"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.code").value("UNSUPPORTED"));
     }
@@ -125,7 +147,7 @@ class RecipeControllerTest {
     @Test
     void duplicateBusinessKeyIs409() throws Exception {
         when(service.register(any(), eq("RC-1042"), any())).thenThrow(new DuplicateRecipe("RC-1042"));
-        mvc.perform(post(RECIPES).contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "Pancakes")))
+        mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "Pancakes")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE"));
     }
@@ -134,7 +156,7 @@ class RecipeControllerTest {
     void existingIdIs200() throws Exception {
         RecipeId id = RecipeId.newId();
         when(service.find(id)).thenReturn(new Recipe(id, "RC-7", RecipeStatus.DRAFT, "Manti"));
-        mvc.perform(get(RECIPES + "/" + id.value()))
+        mvc.perform(get(RECIPES + "/" + id.value()).with(junior()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.value()))
                 .andExpect(jsonPath("$.businessKey").value("RC-7"));
@@ -144,14 +166,14 @@ class RecipeControllerTest {
     void missingIdIs404() throws Exception {
         RecipeId id = RecipeId.newId();
         when(service.find(id)).thenThrow(new RecipeNotFound(id));
-        mvc.perform(get(RECIPES + "/" + id.value()))
+        mvc.perform(get(RECIPES + "/" + id.value()).with(junior()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 
     @Test
     void businessKeyInThePathIs400() throws Exception {
-        mvc.perform(get(RECIPES + "/RC-1042"))
+        mvc.perform(get(RECIPES + "/RC-1042").with(junior()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION"))
                 .andExpect(jsonPath("$.message").value("id must be a UUID"));
@@ -160,7 +182,7 @@ class RecipeControllerTest {
 
     @Test
     void correlationIdFromTheCallerIsEchoed() throws Exception {
-        mvc.perform(post(RECIPES).header("X-Correlation-Id", "abc-123")
+        mvc.perform(post(RECIPES).with(junior()).header("X-Correlation-Id", "abc-123")
                         .contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.correlationId").value("abc-123"));
@@ -168,14 +190,14 @@ class RecipeControllerTest {
 
     @Test
     void missingCorrelationIdIsMinted() throws Exception {
-        mvc.perform(get(RECIPES + "/RC-1042"))
+        mvc.perform(get(RECIPES + "/RC-1042").with(junior()))
                 .andExpect(jsonPath("$.correlationId").isNotEmpty());
     }
 
     @Test
     void unexpectedErrorIs500WithoutLeakingDetails() throws Exception {
         when(service.find(any())).thenThrow(new IllegalStateException("secret table detail"));
-        mvc.perform(get(RECIPES + "/" + RecipeId.newId().value()))
+        mvc.perform(get(RECIPES + "/" + RecipeId.newId().value()).with(junior()))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("INTERNAL"))
                 .andExpect(jsonPath("$.message").value("unexpected error"))
