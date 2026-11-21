@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.test.context.support.TestExecutionEvent;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -136,7 +137,8 @@ class RecipeApiTest {
     }
 
     @Test
-    @WithMockUser(roles = "JUNIOR")
+    // set after @BeforeEach: its MockMvc login calls clear the SecurityContext
+    @WithMockUser(roles = "JUNIOR", setupBefore = TestExecutionEvent.TEST_EXECUTION)
     void theMethodRuleAloneAlsoStopsTheJuniorRole() throws Exception {
         RecipeEntity entity = recipes.saveAndFlush(
                 new RecipeEntity(RecipeId.newId(), "RC-9", RecipeStatus.MODERATION, "Plov"));

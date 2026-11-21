@@ -23,6 +23,8 @@ public class MeController {
         return new MeResponse(authentication.getName(),
                 authentication.getAuthorities().stream()
                         .map(GrantedAuthority::getAuthority)
+                        // Spring Security 7 adds FACTOR_* markers (how the caller authenticated); they are not roles from the token
+                        .filter(authority -> !authority.startsWith("FACTOR_"))
                         .sorted()
                         .toList());
     }

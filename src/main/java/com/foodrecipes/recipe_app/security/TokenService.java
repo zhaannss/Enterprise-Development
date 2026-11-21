@@ -30,8 +30,11 @@ public class TokenService {
 
     public String createToken(Authentication auth) {
         Instant now = Instant.now();
+        // only roles: Spring Security 7 also adds FACTOR_PASSWORD at login, which is not a role
         List<String> roles = auth.getAuthorities().stream()
-                .map(a -> a.getAuthority().replaceFirst("^ROLE_", ""))
+                .map(a -> a.getAuthority())
+                .filter(a -> a.startsWith("ROLE_"))
+                .map(a -> a.substring("ROLE_".length()))
                 .sorted()
                 .toList();
         JwtClaimsSet claims = JwtClaimsSet.builder()

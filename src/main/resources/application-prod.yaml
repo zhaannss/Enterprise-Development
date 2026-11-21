@@ -5,5 +5,7 @@ spring:
     password: ${CSS_DB_PASSWORD}
 
 app:
+  jwt:
+    secret: ${CSS_JWT_SECRET}
   downstream:
     base-url: ${CSS_DOWNSTREAM_URL}
