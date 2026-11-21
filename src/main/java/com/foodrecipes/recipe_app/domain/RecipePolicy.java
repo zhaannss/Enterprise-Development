@@ -12,6 +12,6 @@ public class RecipePolicy {
         if (from == RecipeStatus.MODERATION && to == RecipeStatus.PUBLISHED) {
             return to;
         }
-        throw new IllegalStateException("Transition from " + from + " to " + to + " is forbidden.");
+        throw new IllegalTransition("Transition from " + from + " to " + to + " is forbidden.");
     }
 }
