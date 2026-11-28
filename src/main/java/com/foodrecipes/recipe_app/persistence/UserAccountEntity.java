@@ -18,7 +18,11 @@ public class UserAccountEntity {
     @Id
     private UUID id;
 
-    /** The login name. Always lower case. */
+    /** The name that goes into the token ("sub") and that /api/me shows. Never contains '@'. */
+    @Column(nullable = false, unique = true)
+    private String username;
+
+    /** A second way to sign in. Always lower case. Never put into the token. */
     @Column(nullable = false, unique = true)
     private String email;
 
@@ -36,8 +40,9 @@ public class UserAccountEntity {
     protected UserAccountEntity() {
     }
 
-    public UserAccountEntity(UUID id, String email, String passwordHash, AccountRole role) {
+    public UserAccountEntity(UUID id, String username, String email, String passwordHash, AccountRole role) {
         this.id = id;
+        this.username = username;
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
@@ -45,6 +50,10 @@ public class UserAccountEntity {
 
     public UUID getId() {
         return id;
+    }
+
+    public String getUsername() {
+        return username;
     }
 
     public String getEmail() {

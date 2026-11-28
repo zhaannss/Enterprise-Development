@@ -93,8 +93,8 @@ public class SecurityConfig {
     @Bean
     AuthenticationManager authenticationManager(ObjectProvider<UserDetailsService> users, PasswordEncoder encoder) {
         UserDetailsService service = users.getIfAvailable(InMemoryUserDetailsManager::new);
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(service);
-        provider.setPasswordEncoder(encoder);
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(encoder);
+        provider.setUserDetailsService(service);
         return new ProviderManager(provider);
     }
 }
