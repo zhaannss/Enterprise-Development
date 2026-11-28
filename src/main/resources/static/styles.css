@@ -29,3 +29,6 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:.2rem .9rem;margin:.6r
 .log{margin:0;padding-left:1.2rem;font-size:.85rem;color:var(--muted);max-height:12rem;overflow:auto}
 code{background:#f3e9dc;padding:0 .3rem;border-radius:4px}
 @media(max-width:700px){.grid{grid-template-columns:1fr}}
+.register{margin-top:1rem;border-top:1px solid var(--line);padding-top:.8rem}
+.register summary{cursor:pointer;color:var(--accent);font-size:.9rem;margin-bottom:.6rem}
+.hint{font-size:.8rem;color:var(--muted);margin:.1rem 0 .6rem}

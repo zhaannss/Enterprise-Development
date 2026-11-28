@@ -45,6 +45,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 1. login is the only call that sees a password
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        // 1b. sign-up: open, creates a JUNIOR account in the database
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                         // 2. health
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         // 3. the static auth page: exact files only, so /api is never opened by accident

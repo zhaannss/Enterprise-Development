@@ -48,8 +48,8 @@ class RecipeApiTest {
     @BeforeEach
     void emptyTableAndLogIn() throws Exception {
         recipes.deleteAllInBatch();
-        junior = bearer(mvc, "junior", "juniorPass123");
-        senior = bearer(mvc, "senior", "seniorPass123");
+        junior = bearer(mvc, "junior@recipe.app", "juniorPass123");
+        senior = bearer(mvc, "senior@recipe.app", "seniorPass123");
     }
 
     private String createAsJunior() throws Exception {
