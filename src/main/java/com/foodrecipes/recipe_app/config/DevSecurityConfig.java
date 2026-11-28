@@ -1,30 +1,24 @@
 package com.foodrecipes.recipe_app.config;
 
+import com.foodrecipes.recipe_app.domain.AccountRole;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
-/** Two classroom users for the laptop only. Passwords are stored as BCrypt hashes, never in plain text. */
+/**
+ * Two classroom users for the laptop only. On startup they are written to the app_user table
+ * (if missing) as BCrypt hashes, so the page's dev logins keep working. Prod seeds nobody.
+ */
 @Configuration
 @Profile("dev")
 public class DevSecurityConfig {
 
     @Bean
-    public UserDetailsService users(PasswordEncoder encoder) {
-        var junior = User.builder()
-                .username("junior")
-                .password(encoder.encode("juniorPass123"))
-                .roles("JUNIOR")
-                .build();
-        var senior = User.builder()
-                .username("senior")
-                .password(encoder.encode("seniorPass123"))
-                .roles("SENIOR")
-                .build();
-        return new InMemoryUserDetailsManager(junior, senior);
+    ApplicationRunner seedDevUsers(AccountService accounts) {
+        return args -> {
+            accounts.ensureExists("junior@recipe.app", "juniorPass123", AccountRole.JUNIOR);
+            accounts.ensureExists("senior@recipe.app", "seniorPass123", AccountRole.SENIOR);
+        };
     }
 }

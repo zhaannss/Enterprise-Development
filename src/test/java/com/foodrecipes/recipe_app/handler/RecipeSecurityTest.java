@@ -144,7 +144,7 @@ class RecipeSecurityTest {
     void meReturnsTheNameAndAuthoritiesOfTheToken() throws Exception {
         mvc.perform(get("/api/me").with(as("olga", "ROLE_SENIOR")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value("olga"))
+                .andExpect(jsonPath("$.email").value("olga"))
                 .andExpect(jsonPath("$.authorities[0]").value("ROLE_SENIOR"));
     }
 

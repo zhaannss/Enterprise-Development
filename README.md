@@ -49,8 +49,9 @@ Lab 5 additions (all except login need `Authorization: Bearer <token>`):
 
 | Call | Success | Failures |
 | :--- | :--- | :--- |
-| `POST /api/v1/auth/login` body `{"username","password"}` | **200** `accessToken`, `tokenType` = `Bearer`, `expiresIn` = `900` | **400** `VALIDATION`, **401** `UNAUTHENTICATED` / `bad username or password` |
-| `GET /api/me` | **200** `username`, `authorities` (from the token) | **401** |
+| `POST /api/v1/auth/login` body `{"email","password"}` | **200** `accessToken`, `tokenType` = `Bearer`, `expiresIn` = `900` | **400** `VALIDATION`, **401** `UNAUTHENTICATED` / `bad email or password` |
+| `POST /api/v1/auth/register` body `{"email","password"}` | **201** `email`, `role` = `JUNIOR` (row in `app_user`, email in lower case, BCrypt hash) | **400** `VALIDATION`, **409** `DUPLICATE` / `email already registered` |
+| `GET /api/me` | **200** `email`, `authorities` (from the token) | **401** |
 | `POST /api/v1/recipes/{id}/submit` (DRAFT to MODERATION, both roles) | **200**, new status | **401**, **404**, **409** `ILLEGAL_TRANSITION` |
 | `POST /api/v1/recipes/{id}/approve` (**locked**, MODERATION to PUBLISHED) | **200**, new status | **401**, **403** `FORBIDDEN`, **404**, **409** `ILLEGAL_TRANSITION` |
 
@@ -63,6 +64,7 @@ Two roles: `JUNIOR` and `SENIOR`. The locked action is `approve` (publishing a r
 | Action | JUNIOR | SENIOR | No token |
 | :--- | :---: | :---: | :---: |
 | `POST /api/v1/auth/login` | anyone | anyone | allowed |
+| `POST /api/v1/auth/register` (new account is always JUNIOR) | anyone | anyone | allowed |
 | Create and read a recipe, `submit` | yes | yes | **401** |
 | **Locked:** `POST /api/v1/recipes/{id}/approve` | **403** | yes | **401** |
 | `GET /api/me` | yes | yes | **401** |
@@ -75,7 +77,7 @@ Chain order in `SecurityConfig` follows this table; the first match wins: login,
 
 - **Token:** HS256, `iss` = `recipe-app`, claims `sub`, `iat`, `exp` (15 minutes), `roles` (names without `ROLE_`). The token holds no password and no personal data. A token with another `iss`, a wrong signature or an expired `exp` is **401**.
 - **401 / 403** are written inside the filter chain (`RestAuthenticationEntryPoint`, `RestAccessDeniedHandler`) as `{code, message, correlationId}`: `UNAUTHENTICATED` / `valid token required` and `FORBIDDEN` / `not allowed for your role`. `X-Correlation-Id` is echoed or minted.
-- **Bad login:** unknown user and wrong password are the same **401** `bad username or password`.
+- **Bad login:** unknown email and wrong password are the same **401** `bad email or password`.
 - **Locked action:** the controller passes `Authentication.getName()` to `RecipeService.approve`, which also has `@PreAuthorize("hasRole('SENIOR')")`. Domain policy (`RecipePolicy`) stays plain Java. If the policy forbids the move (e.g. DRAFT to PUBLISHED) the answer is **409** `ILLEGAL_TRANSITION` and the row does not change.
 - **Passwords:** BCrypt through `PasswordEncoderFactories.createDelegatingPasswordEncoder()`. Two in-memory users exist only on the `dev` profile (`junior` / `juniorPass123`, `senior` / `seniorPass123`). No user table.
 - **Secret:** `app.jwt.secret` in `application-dev.yaml` (classroom value); `${CSS_JWT_SECRET}` in `application-prod.yaml`, no default; none in `application.yaml` or Java. Shorter than 32 bytes fails at startup.

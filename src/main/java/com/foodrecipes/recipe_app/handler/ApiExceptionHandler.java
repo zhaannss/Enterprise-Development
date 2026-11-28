@@ -1,6 +1,7 @@
 package com.foodrecipes.recipe_app.handler;
 
 import com.foodrecipes.recipe_app.domain.DuplicateRecipe;
+import com.foodrecipes.recipe_app.domain.DuplicateEmail;
 import com.foodrecipes.recipe_app.domain.IllegalTransition;
 import com.foodrecipes.recipe_app.domain.RecipeNotFound;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,15 +62,20 @@ public class ApiExceptionHandler {
         return error(HttpStatus.CONFLICT, "DUPLICATE", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(DuplicateEmail.class)
+    ResponseEntity<ErrorResponse> duplicateEmail(HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "DUPLICATE", "email already registered", request);
+    }
+
     @ExceptionHandler(IllegalTransition.class)
     ResponseEntity<ErrorResponse> illegalTransition(IllegalTransition ex, HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, "ILLEGAL_TRANSITION", ex.getMessage(), request);
     }
 
-    /** Unknown user and wrong password are one answer, so a caller cannot tell which names exist. */
+    /** Unknown email and wrong password are one answer, so a caller cannot tell which names exist. */
     @ExceptionHandler(AuthenticationException.class)
     ResponseEntity<ErrorResponse> badLogin(HttpServletRequest request) {
-        return error(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "bad username or password", request);
+        return error(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "bad email or password", request);
     }
 
     /** {@code @PreAuthorize} on the service denies inside the controller call, after the filters. */

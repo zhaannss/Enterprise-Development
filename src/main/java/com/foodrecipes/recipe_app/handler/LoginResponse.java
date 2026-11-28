@@ -6,7 +6,7 @@ public record LoginResponse(String accessToken, String tokenType, long expiresIn
         return new LoginResponse(accessToken, "Bearer", expiresIn);
     }
 
-    /** The token never reaches a log line. */
+
     @Override
     public String toString() {
         return "LoginResponse[accessToken=***, tokenType=" + tokenType + ", expiresIn=" + expiresIn + "]";

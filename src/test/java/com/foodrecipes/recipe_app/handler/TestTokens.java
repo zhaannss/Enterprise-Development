@@ -39,7 +39,7 @@ final class TestTokens {
     /** Logs in against the real endpoint and returns the Authorization header value. */
     static String bearer(MockMvc mvc, String username, String password) throws Exception {
         String json = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"))
+                        .content("{\"email\":\"" + username + "\",\"password\":\"" + password + "\"}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return "Bearer " + JsonPath.<String>read(json, "$.accessToken");
