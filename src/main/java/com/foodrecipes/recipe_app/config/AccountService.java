@@ -53,7 +53,7 @@ public class AccountService {
             // two sign-ups at the same moment: the UNIQUE constraints decide
             throw users.existsByUsername(name) ? new DuplicateUsername(name) : new DuplicateEmail(mail);
         }
-        log.info("registered user {} as {}", name, AccountRole.JUNIOR);
+        log.info("registered a new {} account", AccountRole.JUNIOR);
         return account;
     }
 
@@ -63,7 +63,7 @@ public class AccountService {
         if (!users.existsByUsername(username)) {
             users.saveAndFlush(new UserAccountEntity(UUID.randomUUID(), username, normalizeEmail(email),
                     encoder.encode(rawPassword), role));
-            log.info("seeded dev user {} as {}", username, role);
+            log.info("seeded a dev {} account", role);
         }
     }
 }

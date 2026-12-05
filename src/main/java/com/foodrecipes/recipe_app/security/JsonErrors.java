@@ -1,18 +1,17 @@
 package com.foodrecipes.recipe_app.security;
 
 import java.io.IOException;
-import java.util.UUID;
 
+import com.foodrecipes.recipe_app.correlation.Correlation;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * 401 and 403 are produced inside the filter chain, so {@code @RestControllerAdvice} never sees them.
  * This writes the same record as Lab 4: {@code code}, {@code message}, {@code correlationId}.
+ * The id is the one {@code CorrelationFilter} chose (it runs first); nothing is minted here.
  */
 final class JsonErrors {
-
-    private static final String CORRELATION_HEADER = "X-Correlation-Id";
 
     private JsonErrors() {
     }
@@ -24,12 +23,7 @@ final class JsonErrors {
         response.setCharacterEncoding("UTF-8");
         response.getWriter().write("{\"code\":\"" + escape(code)
                 + "\",\"message\":\"" + escape(message)
-                + "\",\"correlationId\":\"" + escape(correlationId(request)) + "\"}");
-    }
-
-    private static String correlationId(HttpServletRequest request) {
-        String fromCaller = request.getHeader(CORRELATION_HEADER);
-        return fromCaller == null || fromCaller.isBlank() ? UUID.randomUUID().toString() : fromCaller;
+                + "\",\"correlationId\":\"" + escape(Correlation.current()) + "\"}");
     }
 
     private static String escape(String value) {

@@ -1,5 +1,6 @@
 package com.foodrecipes.recipe_app.handler;
 
+import com.foodrecipes.recipe_app.correlation.Correlation;
 import com.foodrecipes.recipe_app.domain.DuplicateRecipe;
 import com.foodrecipes.recipe_app.domain.DuplicateEmail;
 import com.foodrecipes.recipe_app.domain.DuplicateUsername;
@@ -22,12 +23,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import java.util.UUID;
-
 @RestControllerAdvice
 public class ApiExceptionHandler {
-
-    static final String CORRELATION_HEADER = "X-Correlation-Id";
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
@@ -102,20 +99,16 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> unexpected(Exception ex, HttpServletRequest request) {
-        String correlationId = correlationId(request);
-        log.error("Unexpected error, correlationId={}", correlationId, ex);
+        // the correlation id is already in the log line through the log pattern (MDC)
+        log.error("Unexpected error", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("INTERNAL", "unexpected error", correlationId));
+                .body(new ErrorResponse("INTERNAL", "unexpected error", Correlation.current()));
     }
 
+    /** The id is the one CorrelationFilter chose; nothing is minted here. */
     private static ResponseEntity<ErrorResponse> error(HttpStatus status, String code, String message,
                                                        HttpServletRequest request) {
-        return ResponseEntity.status(status).body(new ErrorResponse(code, message, correlationId(request)));
-    }
-
-    private static String correlationId(HttpServletRequest request) {
-        String fromCaller = request.getHeader(CORRELATION_HEADER);
-        return fromCaller == null || fromCaller.isBlank() ? UUID.randomUUID().toString() : fromCaller;
+        return ResponseEntity.status(status).body(new ErrorResponse(code, message, Correlation.current()));
     }
 
     private static String label(String field) {

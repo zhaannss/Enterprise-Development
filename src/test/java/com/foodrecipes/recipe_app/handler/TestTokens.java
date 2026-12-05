@@ -1,5 +1,6 @@
 package com.foodrecipes.recipe_app.handler;
 
+import com.foodrecipes.recipe_app.correlation.CorrelationFilter;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,9 +22,9 @@ final class TestTokens {
     }
 
     static MockMvc secured(WebApplicationContext context) {
-        // TODO participant B: put back .addFilters(new CorrelationFilter()) before springSecurity()
-        // once correlation/CorrelationFilter.java is committed (it is not in the repo yet)
+        // the correlation filter goes first, as in the real container (before Spring Security)
         return MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(new CorrelationFilter())
                 .apply(springSecurity())
                 .build();
     }
