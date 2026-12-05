@@ -40,3 +40,7 @@ app:
     issuer: recipe-app
   downstream:
     timeout: 2s
+
+logging:
+  pattern:
+    level: "%5p correlationId=%X{correlationId:-}"
