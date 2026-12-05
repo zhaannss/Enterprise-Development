@@ -49,6 +49,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                         // 2. health
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
+                        // 2b. info stays closed (Lab 5). Every other actuator path (env, metrics, heapdump, ...) is not
+                        // exposed (exposure.include is health,info), so it falls through to Spring's 404.
+                        .requestMatchers("/actuator/info").denyAll()
+                        .requestMatchers("/actuator/**").permitAll()
                         // 3. the static auth page: exact files only, so /api is never opened by accident
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/styles.css", "/app.js").permitAll()
                         // 4. springdoc
@@ -93,8 +97,8 @@ public class SecurityConfig {
     @Bean
     AuthenticationManager authenticationManager(ObjectProvider<UserDetailsService> users, PasswordEncoder encoder) {
         UserDetailsService service = users.getIfAvailable(InMemoryUserDetailsManager::new);
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(service);
-        provider.setPasswordEncoder(encoder);
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(encoder);
+        provider.setUserDetailsService(service);
         return new ProviderManager(provider);
     }
 }

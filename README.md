@@ -49,9 +49,9 @@ Lab 5 additions (all except login need `Authorization: Bearer <token>`):
 
 | Call | Success | Failures |
 | :--- | :--- | :--- |
-| `POST /api/v1/auth/login` body `{"email","password"}` | **200** `accessToken`, `tokenType` = `Bearer`, `expiresIn` = `900` | **400** `VALIDATION`, **401** `UNAUTHENTICATED` / `bad email or password` |
-| `POST /api/v1/auth/register` body `{"email","password"}` | **201** `email`, `role` = `JUNIOR` (row in `app_user`, email in lower case, BCrypt hash) | **400** `VALIDATION`, **409** `DUPLICATE` / `email already registered` |
-| `GET /api/me` | **200** `email`, `authorities` (from the token) | **401** |
+| `POST /api/v1/auth/login` body `{"username","password"}` (`username` may also be the account email) | **200** `accessToken`, `tokenType` = `Bearer`, `expiresIn` = `900` | **400** `VALIDATION`, **401** `UNAUTHENTICATED` / `bad username or password` |
+| `POST /api/v1/auth/register` body `{"username","email","password"}` | **201** `username`, `email`, `role` = `JUNIOR` (row in `app_user`, email in lower case, BCrypt hash) | **400** `VALIDATION`, **409** `DUPLICATE` / `username already taken` or `email already registered` |
+| `GET /api/me` | **200** `username`, `authorities` (from the token; the token never holds the email) | **401** |
 | `POST /api/v1/recipes/{id}/submit` (DRAFT to MODERATION, both roles) | **200**, new status | **401**, **404**, **409** `ILLEGAL_TRANSITION` |
 | `POST /api/v1/recipes/{id}/approve` (**locked**, MODERATION to PUBLISHED) | **200**, new status | **401**, **403** `FORBIDDEN`, **404**, **409** `ILLEGAL_TRANSITION` |
 
@@ -77,20 +77,20 @@ Chain order in `SecurityConfig` follows this table; the first match wins: login,
 
 - **Token:** HS256, `iss` = `recipe-app`, claims `sub`, `iat`, `exp` (15 minutes), `roles` (names without `ROLE_`). The token holds no password and no personal data. A token with another `iss`, a wrong signature or an expired `exp` is **401**.
 - **401 / 403** are written inside the filter chain (`RestAuthenticationEntryPoint`, `RestAccessDeniedHandler`) as `{code, message, correlationId}`: `UNAUTHENTICATED` / `valid token required` and `FORBIDDEN` / `not allowed for your role`. `X-Correlation-Id` is echoed or minted.
-- **Bad login:** unknown email and wrong password are the same **401** `bad email or password`.
+- **Bad login:** unknown user and wrong password are the same **401** `bad username or password`.
 - **Locked action:** the controller passes `Authentication.getName()` to `RecipeService.approve`, which also has `@PreAuthorize("hasRole('SENIOR')")`. Domain policy (`RecipePolicy`) stays plain Java. If the policy forbids the move (e.g. DRAFT to PUBLISHED) the answer is **409** `ILLEGAL_TRANSITION` and the row does not change.
-- **Passwords:** BCrypt through `PasswordEncoderFactories.createDelegatingPasswordEncoder()`. Two in-memory users exist only on the `dev` profile (`junior` / `juniorPass123`, `senior` / `seniorPass123`). No user table.
+- **Passwords:** BCrypt through `PasswordEncoderFactories.createDelegatingPasswordEncoder()`. Accounts live in the `app_user` table (Flyway `V2`, username + email, only the hash is stored). The `dev` profile seeds two classroom users at startup (`junior` / `junior@recipe.app` / `juniorPass123`, `senior` / `senior@recipe.app` / `seniorPass123`); prod seeds nobody.
 - **Secret:** `app.jwt.secret` in `application-dev.yaml` (classroom value); `${CSS_JWT_SECRET}` in `application-prod.yaml`, no default; none in `application.yaml` or Java. Shorter than 32 bytes fails at startup.
 
 ## Auth page
 
-`mvn spring-boot:run`, then open <http://localhost:8080/>. The page (`src/main/resources/static/`) is served by the same process. Path: wrong password (401 text) → log in as `junior` → create, submit → **Approve** shows 403 and the status unchanged → log out → log in as `senior` → **Approve** succeeds (PUBLISHED) → log out → **Read** shows 401. The token lives in a JavaScript variable only (not in the URL, `localStorage` or the page).
+`mvn spring-boot:run`, then open <http://localhost:8080/>. The page (`src/main/resources/static/`) is served by the same process. Path: wrong password (401 text) → log in as `junior` (or `junior@recipe.app`) → create, submit → **Approve** shows 403 and the status unchanged → log out → log in as `senior` → **Approve** succeeds (PUBLISHED) → log out → **Read** shows 401. The token lives in a JavaScript variable only (not in the URL, `localStorage` or the page).
 
 ## Configuration and Profiles
 
 | File | Holds |
 | :--- | :--- |
-| `application.yaml` | Shared: JPA `validate`, Flyway, error-leak settings, actuator exposure. `spring.profiles.default: dev`. No password. |
+| `application.yaml` | Shared: JPA `validate`, Flyway, error-leak settings, actuator exposure (`health, info`), `server.port: ${PORT:8080}`. `spring.profiles.default: dev`. No password. |
 | `application-dev.yaml` | Laptop: PostgreSQL `localhost:5432/css` (`css`/`css`), downstream `http://localhost:9090`, timeout `2s`, `app.jwt.secret` (classroom value, 32+ chars). |
 | `application-prod.yaml` | Reads `CSS_DB_URL`, `CSS_DB_USER`, `CSS_DB_PASSWORD`, `CSS_DOWNSTREAM_URL`, `CSS_JWT_SECRET`. No default secret. Activate with `SPRING_PROFILES_ACTIVE=prod`. |
 
@@ -128,7 +128,7 @@ Transactions:
 
 Requires JDK 21+ and Docker (or a local PostgreSQL with database/user/password `css`).
 
-Start PostgreSQL only (the app itself is not containerised):
+Start PostgreSQL only (for the containerised app see Docker and CI below):
 ```bash
 docker compose up -d
 ```
@@ -150,3 +150,48 @@ mvn spring-boot:run
 ```
 
 If port 5432 is already used on your machine, run PostgreSQL on another port and override the URL, e.g. `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/css mvn -q verify`.
+
+## Downstream (Lab 6)
+
+**Call:** `POST {app.downstream.base-url}/notifications` with `{"event":"RECIPE_PUBLISHED","recipeId":"<uuid>"}` (no title, no personal data). Made by `HttpRecipeNotifier` through a `RestClient` built from `DownstreamProperties`; connect and read timeout are that one `Duration` (`timeout: 2s` in `application-dev.yaml`; the test uses 200ms in code only). The POST is attempted **once**: no retry. There is no read to retry.
+
+**It is a side effect after commit, not a required check.** `approve` commits `MODERATION -> PUBLISHED` first, then notifies. A timeout therefore **does not fail** the action:
+
+| | Required call (budget, HR) | **Side effect after commit (this product: publish notification)** |
+| --- | --- | --- |
+| When | Before the status change | **After the row has committed** |
+| Timeout or 5xx | 503 `DOWNSTREAM`, row unchanged | **`approve` answers 200. The row stays `PUBLISHED`.** |
+| What we log | `correlationId` and the domain error | **`correlationId` (from the log pattern) and that the notifier failed** |
+| Second time | Do not call again if the status already moved | **A second `approve` finds `PUBLISHED`, returns it with 200 and does not call downstream again** |
+
+| Downstream answer | Domain exception | Effect on `approve` |
+| --- | --- | --- |
+| 2xx in time | none | 200, `PUBLISHED` |
+| Timeout, connection refused, 429, 5xx | `DownstreamUnavailable` | caught and logged, **200, `PUBLISHED`** |
+| 400, 401, 404, 409 (other 4xx) | `DownstreamRejected` | caught and logged, **200, `PUBLISHED`** |
+
+Both exceptions live in `domain` and have no Spring import. `503 DOWNSTREAM` and `422 DOWNSTREAM_REJECTED` are **not** part of `approve`: springdoc lists only 200, 401, 403, 404, 409 for it. Tests: `DownstreamClientTest` (real `127.0.0.1` socket, 1 s sleep, 200 ms client; 503 and 400 mocks count exactly 1 request), `RecipeServiceTest` (notifier runs after the transaction ends; failures keep `PUBLISHED`; second call does not hit the client), `ApproveDownstreamApiTest` (same with PostgreSQL).
+
+## Docker and CI (Lab 6)
+
+PostgreSQL runs on the host (classroom database `css`). Inside the container `localhost` is the container, so the host is `host.docker.internal`. Image name: `recipe-app:local`.
+
+```text
+docker build -t recipe-app:local .
+docker run --rm -p 8080:8080 ^
+  -e SPRING_PROFILES_ACTIVE=prod ^
+  -e CSS_DB_URL=jdbc:postgresql://host.docker.internal:5432/css ^
+  -e CSS_DB_USER=css ^
+  -e CSS_DB_PASSWORD=css ^
+  -e CSS_JWT_SECRET=<32+ characters, the dev secret is fine here> ^
+  -e APP_DOWNSTREAM_BASEURL=http://host.docker.internal:9090 ^
+  recipe-app:local
+```
+
+(On Linux/macOS replace `^` with `\`.) Then `GET http://localhost:8080/actuator/health` is **200** `{"status":"UP"}` and `GET http://localhost:8080/actuator/env` is **404** (`heapdump` and `metrics` too). The image is a JRE and one jar, runs as user `app`, and holds no secret. No public URL.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `mvn -B -ntp verify` on every push and pull request against Postgres 16 with the `dev` profile. No deploy job.
+
+Green verify run: **TODO paste the Actions run URL here** (`https://github.com/<owner>/<repo>/actions/runs/<id>`).
+
+After the local health check and the green run the project is frozen (see `CHANGELOG.md`): bug fixes only until the defense.

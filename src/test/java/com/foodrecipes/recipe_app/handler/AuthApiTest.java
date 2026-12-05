@@ -4,7 +4,7 @@ import com.foodrecipes.recipe_app.config.Application;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -27,12 +27,12 @@ class AuthApiTest {
     private MockMvc mvc;
 
     private static String creds(String user, String password) {
-        return "{\"email\":\"" + user + "\",\"password\":\"" + password + "\"}";
+        return "{\"username\":\"" + user + "\",\"password\":\"" + password + "\"}";
     }
 
     @Test
     void rightPasswordReturnsAFifteenMinuteBearerToken() throws Exception {
-        mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(creds("senior@recipe.app", "seniorPass123")))
+        mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(creds("senior", "seniorPass123")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
@@ -42,11 +42,11 @@ class AuthApiTest {
 
     @Test
     void unknownUserAndWrongPasswordGiveTheSame401() throws Exception {
-        for (String body : new String[] {creds("nobody@recipe.app", "x"), creds("senior@recipe.app", "wrong")}) {
+        for (String body : new String[] {creds("nobody", "x"), creds("senior", "wrong")}) {
             mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
-                    .andExpect(jsonPath("$.message").value("bad email or password"));
+                    .andExpect(jsonPath("$.message").value("bad username or password"));
         }
     }
 
@@ -55,18 +55,30 @@ class AuthApiTest {
         mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(creds("", "x")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION"))
-                .andExpect(jsonPath("$.message").value("email must not be blank"));
-        mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(creds("junior@recipe.app", " ")))
+                .andExpect(jsonPath("$.message").value("username must not be blank"));
+        mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(creds("junior", " ")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("password must not be blank"));
     }
 
     @Test
-    void meReportsTheRoleOfARealToken() throws Exception {
-        String bearer = TestTokens.bearer(mvc, "junior@recipe.app", "juniorPass123");
+    void theEmailWorksInTheUsernameFieldAndTheTokenStillCarriesTheUsername() throws Exception {
+        String bearer = TestTokens.bearer(mvc, "Senior@Recipe.app", "seniorPass123");
         mvc.perform(get("/api/me").header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("junior@recipe.app"))
+                .andExpect(jsonPath("$.username").value("senior"))
+                .andExpect(jsonPath("$.authorities[0]").value("ROLE_SENIOR"));
+        mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(creds("senior@recipe.app", "wrong")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("bad username or password"));
+    }
+
+    @Test
+    void meReportsTheRoleOfARealToken() throws Exception {
+        String bearer = TestTokens.bearer(mvc, "junior", "juniorPass123");
+        mvc.perform(get("/api/me").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("junior"))
                 .andExpect(jsonPath("$.authorities[0]").value("ROLE_JUNIOR"));
     }
 
