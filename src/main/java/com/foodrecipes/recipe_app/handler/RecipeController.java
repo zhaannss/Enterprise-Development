@@ -75,7 +75,7 @@ public class RecipeController {
 
     @PostMapping("/{id}/approve")
     @Operation(summary = "Publish a recipe in MODERATION (SENIOR only, the locked action)")
-    @ApiResponse(responseCode = "200", description = "Now PUBLISHED")
+    @ApiResponse(responseCode = "200", description = "Now PUBLISHED (also when the downstream notification failed after commit; 503 and 422 are not part of this operation)")
     @ApiResponse(responseCode = "401", description = "UNAUTHENTICATED",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "FORBIDDEN, not allowed for your role",

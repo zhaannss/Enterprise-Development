@@ -1,5 +1,6 @@
 package com.foodrecipes.recipe_app.handler;
 
+import com.foodrecipes.recipe_app.correlation.CorrelationFilter;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,7 +22,11 @@ final class TestTokens {
     }
 
     static MockMvc secured(WebApplicationContext context) {
-        return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        // the correlation filter goes first, as in the real container (before Spring Security)
+        return MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(new CorrelationFilter())
+                .apply(springSecurity())
+                .build();
     }
 
     static RequestPostProcessor junior() {
