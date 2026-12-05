@@ -150,3 +150,24 @@ mvn spring-boot:run
 ```
 
 If port 5432 is already used on your machine, run PostgreSQL on another port and override the URL, e.g. `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/css mvn -q verify`.
+
+## Downstream (Lab 6)
+
+**Call:** `POST {app.downstream.base-url}/notifications` with `{"event":"RECIPE_PUBLISHED","recipeId":"<uuid>"}` (no title, no personal data). Made by `HttpRecipeNotifier` through a `RestClient` built from `DownstreamProperties`; connect and read timeout are that one `Duration` (`timeout: 2s` in `application-dev.yaml`; the test uses 200ms in code only). The POST is attempted **once**: no retry. There is no read to retry.
+
+**It is a side effect after commit, not a required check.** `approve` commits `MODERATION -> PUBLISHED` first, then notifies. A timeout therefore **does not fail** the action:
+
+| | Required call (budget, HR) | **Side effect after commit (this product: publish notification)** |
+| --- | --- | --- |
+| When | Before the status change | **After the row has committed** |
+| Timeout or 5xx | 503 `DOWNSTREAM`, row unchanged | **`approve` answers 200. The row stays `PUBLISHED`.** |
+| What we log | `correlationId` and the domain error | **`correlationId` (from the log pattern) and that the notifier failed** |
+| Second time | Do not call again if the status already moved | **A second `approve` finds `PUBLISHED`, returns it with 200 and does not call downstream again** |
+
+| Downstream answer | Domain exception | Effect on `approve` |
+| --- | --- | --- |
+| 2xx in time | none | 200, `PUBLISHED` |
+| Timeout, connection refused, 429, 5xx | `DownstreamUnavailable` | caught and logged, **200, `PUBLISHED`** |
+| 400, 401, 404, 409 (other 4xx) | `DownstreamRejected` | caught and logged, **200, `PUBLISHED`** |
+
+Both exceptions live in `domain` and have no Spring import. `503 DOWNSTREAM` and `422 DOWNSTREAM_REJECTED` are **not** part of `approve`: springdoc lists only 200, 401, 403, 404, 409 for it. Tests: `DownstreamClientTest` (real `127.0.0.1` socket, 1 s sleep, 200 ms client; 503 and 400 mocks count exactly 1 request), `RecipeServiceTest` (notifier runs after the transaction ends; failures keep `PUBLISHED`; second call does not hit the client), `ApproveDownstreamApiTest` (same with PostgreSQL).
