@@ -13,7 +13,7 @@
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (accessToken) headers.Authorization = "Bearer " + accessToken;
     try {
-      const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      const res = await fetch((window.API_BASE || "") + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
       const text = await res.text();
       let data = null;
       if (text) { try { data = JSON.parse(text); } catch { data = null; } }
