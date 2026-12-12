@@ -9,3 +9,5 @@ app:
     secret: ${CSS_JWT_SECRET}
   downstream:
     base-url: ${APP_DOWNSTREAM_BASEURL}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
