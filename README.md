@@ -94,7 +94,7 @@ Chain order in `SecurityConfig` follows this table; the first match wins: login,
 | `application-dev.yaml` | Laptop: PostgreSQL `localhost:5432/css` (`css`/`css`), downstream `http://localhost:9090`, timeout `2s`, `app.jwt.secret` (classroom value, 32+ chars). |
 | `application-prod.yaml` | Reads `CSS_DB_URL`, `CSS_DB_USER`, `CSS_DB_PASSWORD`, `CSS_DOWNSTREAM_URL`, `CSS_JWT_SECRET`. No default secret. Activate with `SPRING_PROFILES_ACTIVE=prod`. |
 
-Actuator exposes only `health` (200, `UP`, no details, no token needed). Every other `/actuator/**` path is closed by the filter chain: 401 without a token, 403 with one.
+Actuator exposes only `health` and `info` (`exposure.include: health, info`). `health` is 200 `{"status":"UP"}`, no details, no token. `info` stays closed by the filter chain (401 without a token, 403 with one). `metrics`, `env`, `heapdump` and every other `/actuator/**` path are not exposed: **404**, with or without a token (`ActuatorTest`).
 
 ## Recipe Status Lifecycle
 
@@ -123,6 +123,12 @@ Transactions:
 
 - `insertTwice("RC-1042")` is one transaction. The second `INSERT` fails, `DuplicateRecipe` is thrown, everything rolls back: count is **0**.
 - `register(...)` is one transaction per call. A second `register` of the same key throws `DuplicateRecipe` and the first row stays: count is **1**.
+
+## More documentation
+
+- [`docs/API.md`](docs/API.md) — the API contract: resources and status codes, error body, versioning and backward compatibility, the duplicate business key.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modular monolith vs microservices, what could become a service, logs/metrics/traces, correlation id, timeouts and retries, the notify-after-commit decision.
+- [`docs/INCIDENTS.md`](docs/INCIDENTS.md) — production failures: symptom, cause, fix, prevention.
 
 ## Build and Run
 
@@ -190,7 +196,9 @@ docker run --rm -p 8080:8080 ^
 
 (On Linux/macOS replace `^` with `\`.) Then `GET http://localhost:8080/actuator/health` is **200** `{"status":"UP"}` and `GET http://localhost:8080/actuator/env` is **404** (`heapdump` and `metrics` too). The image is a JRE and one jar, runs as user `app`, and holds no secret. No public URL.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs `mvn -B -ntp verify` on every push and pull request against Postgres 16 with the `dev` profile. No deploy job.
+GitHub Actions (`.github/workflows/ci.yml`) runs `mvn -B -ntp verify` on every push and pull request against Postgres 16 with the `dev` profile.
+
+CD after a green build: the `image` job runs only when `verify` is green and only on a push to `main`. It builds this Dockerfile and pushes `ghcr.io/<owner>/<repo>:<commit sha>` and `:latest` to GitHub Container Registry with the workflow's own `GITHUB_TOKEN` (`packages: write` for that job only). A red build publishes nothing. The same image runs everywhere; only the environment variables differ. There is no deploy job and no public URL.
 
 Green verify run: **TODO paste the Actions run URL here** (`https://github.com/<owner>/<repo>/actions/runs/<id>`).
 
