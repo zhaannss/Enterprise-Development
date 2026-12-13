@@ -2,6 +2,28 @@
 
 Food recipes product from Lab 1. Lab 2 joins Spring Boot to the same domain types. Lab 3 adds tests, a hand-written PostgreSQL schema and a JDBC repository. The JDBC repository is now replaced by JPA (Hibernate), and the schema is applied by Flyway. Lab 5 adds Spring Security: a login that issues a JWT, a filter chain, 401/403 as the error record, a locked `approve` action and an auth page at `/`.
 
+## Product
+
+We build Hearth & Thyme, a recipe moderation app. People track recipes through moderation and publication.
+
+## Core item
+
+A recipe has a UUID, a unique business key, a title, and a status.
+
+## Architecture
+
+Hearth & Thyme runs one Spring Boot modular monolith and one PostgreSQL database (Neon).
+The domain module owns recipe rules and the outbound notification port. The app module adapts
+those rules to REST, JWT authentication, PostgreSQL, and the downstream publish notifier.
+The independently hosted React frontend calls the Render API. Publish notifications could
+become a separate service later because they run after the recipe transaction commits.
+
+## Public deployment
+
+- Frontend: https://recipe-app.auezbekovvers123.workers.dev/
+- API: https://enterprise-development.onrender.com/
+- Production database created: TODO (replace with the actual date from Neon).
+
 ## Package Architecture Diagram
 
 ```
@@ -92,20 +114,25 @@ Chain order in `SecurityConfig` follows this table; the first match wins: login,
 | :--- | :--- |
 | `application.yaml` | Shared: JPA `validate`, Flyway, error-leak settings, actuator exposure (`health, info`), `server.port: ${PORT:8080}`. `spring.profiles.default: dev`. No password. |
 | `application-dev.yaml` | Laptop: PostgreSQL `localhost:5432/css` (`css`/`css`), downstream `http://localhost:9090`, timeout `2s`, `app.jwt.secret` (classroom value, 32+ chars). |
-| `application-prod.yaml` | Reads `CSS_DB_URL`, `CSS_DB_USER`, `CSS_DB_PASSWORD`, `CSS_DOWNSTREAM_URL`, `CSS_JWT_SECRET`. No default secret. Activate with `SPRING_PROFILES_ACTIVE=prod`. |
+| `application-prod.yaml` | Reads `CSS_DB_URL`, `CSS_DB_USER`, `CSS_DB_PASSWORD`, `APP_DOWNSTREAM_BASEURL`, `CSS_JWT_SECRET`. No default secret. Activate with `SPRING_PROFILES_ACTIVE=prod`. |
 
 Actuator exposes only `health` and `info` (`exposure.include: health, info`). `health` is 200 `{"status":"UP"}`, no details, no token. `info` stays closed by the filter chain (401 without a token, 403 with one). `metrics`, `env`, `heapdump` and every other `/actuator/**` path are not exposed: **404**, with or without a token (`ActuatorTest`).
 
-## Recipe Status Lifecycle
+## Status table
 
 | From | To | Allowed | Reason |
 | :--- | :--- | :---: | :--- |
 | `DRAFT` | `MODERATION` | Yes | Recipe submitted for review. |
 | `MODERATION` | `PUBLISHED` | Yes | Recipe approved and made public. |
 | `PUBLISHED` | `DRAFT` | No | Public recipes cannot silently revert to drafts. |
-| `REJECTED` | * | No | Rejected recipes cannot change status directly (enforced by `RejectedStopRule`). |
+| `REJECTED` | `PUBLISHED` | No | Rejected recipes cannot change status directly (enforced by `RejectedStopRule`). |
 
 The database `CHECK` lists exactly these four statuses.
+
+## Forbidden — why
+
+- PUBLISHED → DRAFT: A published recipe cannot silently lose its publication status.
+- REJECTED → PUBLISHED: A rejected recipe must not skip moderation and go public.
 
 ## Database
 
@@ -193,11 +220,13 @@ docker run --rm -p 8080:8080 ^
   recipe-app:local
 ```
 
-(On Linux/macOS replace `^` with `\`.) Then `GET http://localhost:8080/actuator/health` is **200** `{"status":"UP"}` and `GET http://localhost:8080/actuator/env` is **404** (`heapdump` and `metrics` too). The image is a JRE and one jar, runs as user `app`, and holds no secret. No public URL.
+(On Linux/macOS replace `^` with `\`.) Then `GET http://localhost:8080/actuator/health` is **200** `{"status":"UP"}` and `GET http://localhost:8080/actuator/env` is **404** (`heapdump` and `metrics` too). The image is a JRE and one jar, runs as user `app`, and holds no secret.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs `mvn -B -ntp verify` on every push and pull request against Postgres 16 with the `dev` profile.
 
-CD after a green build: the `image` job runs only when `verify` is green and only on a push to `main`. It builds this Dockerfile and pushes `ghcr.io/<owner>/<repo>:<commit sha>` and `:latest` to GitHub Container Registry with the workflow's own `GITHUB_TOKEN` (`packages: write` for that job only). A red build publishes nothing. The same image runs everywhere; only the environment variables differ. There is no deploy job and no public URL.
+On a push to main, the deploy job sends the verified SHA to Render using the
+RENDER_DEPLOY_HOOK GitHub Actions secret. Render auto-deploy must be off for
+this service. Pull requests run verification only.
 
 Green verify run: **TODO paste the Actions run URL here** (`https://github.com/<owner>/<repo>/actions/runs/<id>`).
 
