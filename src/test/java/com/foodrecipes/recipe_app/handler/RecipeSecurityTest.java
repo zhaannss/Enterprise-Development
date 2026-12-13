@@ -131,12 +131,11 @@ class RecipeSecurityTest {
 
     @Test
     void juniorMayCreateAndRead() throws Exception {
-        when(registration.register(any(), any(), any())).thenAnswer(call ->
-                new Recipe(call.getArgument(0), call.getArgument(1), RecipeStatus.DRAFT, call.getArgument(2)));
+        when(registration.<RecipeDetailsResponse>createFor(any(), any(), any())).thenAnswer(RecipeViews::createdAsDraft);
         mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"businessKey\":\"RC-1\",\"title\":\"Pancakes\"}"))
                 .andExpect(status().isCreated());
-        when(registration.find(ID)).thenReturn(new Recipe(ID, "RC-1", RecipeStatus.DRAFT, "Pancakes"));
+        when(registration.<RecipeDetailsResponse>view(eq(ID), any())).thenReturn(RecipeViews.details(ID, "RC-1", RecipeStatus.DRAFT, "Pancakes"));
         mvc.perform(get(RECIPES + "/" + ID.value()).with(junior())).andExpect(status().isOk());
     }
 

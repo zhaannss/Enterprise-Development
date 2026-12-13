@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static com.foodrecipes.recipe_app.handler.TestTokens.junior;
@@ -67,8 +68,7 @@ class RecipeControllerTest {
     }
 
     private void serviceRegistersAsDraft() {
-        when(service.register(any(), any(), any())).thenAnswer(call ->
-                new Recipe(call.getArgument(0), call.getArgument(1), RecipeStatus.DRAFT, call.getArgument(2)));
+        when(service.<RecipeDetailsResponse>createFor(any(), any(), any())).thenAnswer(RecipeViews::createdAsDraft);
     }
 
     @Test
@@ -85,7 +85,7 @@ class RecipeControllerTest {
 
         String id = JsonPath.read(response.getContentAsString(), "$.id");
         assertThat(response.getHeader("Location"), endsWith(RECIPES + "/" + id));
-        verify(service).register(any(RecipeId.class), eq("RC-1042"), eq("Pancakes"));
+        verify(service).createFor(eq("ann"), argThat(r -> r.businessKey().equals("RC-1042") && r.title().equals("Pancakes")), any());
     }
 
     @Test
@@ -146,7 +146,7 @@ class RecipeControllerTest {
 
     @Test
     void duplicateBusinessKeyIs409() throws Exception {
-        when(service.register(any(), eq("RC-1042"), any())).thenThrow(new DuplicateRecipe("RC-1042"));
+        when(service.createFor(any(), any(), any())).thenThrow(new DuplicateRecipe("RC-1042"));
         mvc.perform(post(RECIPES).with(junior()).contentType(MediaType.APPLICATION_JSON).content(body("RC-1042", "Pancakes")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE"));
@@ -155,7 +155,7 @@ class RecipeControllerTest {
     @Test
     void existingIdIs200() throws Exception {
         RecipeId id = RecipeId.newId();
-        when(service.find(id)).thenReturn(new Recipe(id, "RC-7", RecipeStatus.DRAFT, "Manti"));
+        when(service.<RecipeDetailsResponse>view(eq(id), any())).thenReturn(RecipeViews.details(id, "RC-7", RecipeStatus.DRAFT, "Manti"));
         mvc.perform(get(RECIPES + "/" + id.value()).with(junior()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.value()))
@@ -165,7 +165,7 @@ class RecipeControllerTest {
     @Test
     void missingIdIs404() throws Exception {
         RecipeId id = RecipeId.newId();
-        when(service.find(id)).thenThrow(new RecipeNotFound(id));
+        when(service.view(eq(id), any())).thenThrow(new RecipeNotFound(id));
         mvc.perform(get(RECIPES + "/" + id.value()).with(junior()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
@@ -196,7 +196,7 @@ class RecipeControllerTest {
 
     @Test
     void unexpectedErrorIs500WithoutLeakingDetails() throws Exception {
-        when(service.find(any())).thenThrow(new IllegalStateException("secret table detail"));
+        when(service.view(any(), any())).thenThrow(new IllegalStateException("secret table detail"));
         mvc.perform(get(RECIPES + "/" + RecipeId.newId().value()).with(junior()))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("INTERNAL"))
