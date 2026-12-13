@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${CSS_DB_URL}
+    username: ${CSS_DB_USER}
+    password: ${CSS_DB_PASSWORD}
+
+app:
+  jwt:
+    secret: ${CSS_JWT_SECRET}
+  downstream:
+    base-url: ${APP_DOWNSTREAM_BASEURL}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}

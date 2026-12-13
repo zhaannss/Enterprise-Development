@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/css
+    username: css
+    password: css
+
+app:
+  jwt:
+    secret: recipe-app-classroom-dev-secret-0123456789-not-for-prod
+  downstream:
+    base-url: http://localhost:9090
+    timeout: 2s
+  cors:
+    allowed-origins: http://localhost:5173

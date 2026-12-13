@@ -1,0 +1,8 @@
+{
+  "name": "recipe-app",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./frontend/code/dist",
+    "not_found_handling": "single-page-application"
+  }
+}
