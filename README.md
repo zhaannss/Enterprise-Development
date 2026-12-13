@@ -156,7 +156,6 @@ mvn spring-boot:run
 ```
 
 If port 5432 is already used on your machine, run PostgreSQL on another port and override the URL, e.g. `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/css mvn -q verify`.
-
 ## Downstream (Lab 6)
 
 **Call:** `POST {app.downstream.base-url}/notifications` with `{"event":"RECIPE_PUBLISHED","recipeId":"<uuid>"}` (no title, no personal data). Made by `HttpRecipeNotifier` through a `RestClient` built from `DownstreamProperties`; connect and read timeout are that one `Duration` (`timeout: 2s` in `application-dev.yaml`; the test uses 200ms in code only). The POST is attempted **once**: no retry. There is no read to retry.
@@ -203,3 +202,4 @@ CD after a green build: the `image` job runs only when `verify` is green and onl
 Green verify run: **TODO paste the Actions run URL here** (`https://github.com/<owner>/<repo>/actions/runs/<id>`).
 
 After the local health check and the green run the project is frozen (see `CHANGELOG.md`): bug fixes only until the defense.
+
