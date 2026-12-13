@@ -49,9 +49,9 @@ Lab 5 additions (all except login need `Authorization: Bearer <token>`):
 
 | Call | Success | Failures |
 | :--- | :--- | :--- |
-| `POST /api/v1/auth/login` body `{"email","password"}` | **200** `accessToken`, `tokenType` = `Bearer`, `expiresIn` = `900` | **400** `VALIDATION`, **401** `UNAUTHENTICATED` / `bad email or password` |
-| `POST /api/v1/auth/register` body `{"email","password"}` | **201** `email`, `role` = `JUNIOR` (row in `app_user`, email in lower case, BCrypt hash) | **400** `VALIDATION`, **409** `DUPLICATE` / `email already registered` |
-| `GET /api/me` | **200** `email`, `authorities` (from the token) | **401** |
+| `POST /api/v1/auth/login` body `{"username","password"}` (`username` may also be the account email) | **200** `accessToken`, `tokenType` = `Bearer`, `expiresIn` = `900` | **400** `VALIDATION`, **401** `UNAUTHENTICATED` / `bad username or password` |
+| `POST /api/v1/auth/register` body `{"username","email","password"}` | **201** `username`, `email`, `role` = `JUNIOR` (row in `app_user`, email in lower case, BCrypt hash) | **400** `VALIDATION`, **409** `DUPLICATE` / `username already taken` or `email already registered` |
+| `GET /api/me` | **200** `username`, `authorities` (from the token; the token never holds the email) | **401** |
 | `POST /api/v1/recipes/{id}/submit` (DRAFT to MODERATION, both roles) | **200**, new status | **401**, **404**, **409** `ILLEGAL_TRANSITION` |
 | `POST /api/v1/recipes/{id}/approve` (**locked**, MODERATION to PUBLISHED) | **200**, new status | **401**, **403** `FORBIDDEN`, **404**, **409** `ILLEGAL_TRANSITION` |
 
@@ -77,24 +77,24 @@ Chain order in `SecurityConfig` follows this table; the first match wins: login,
 
 - **Token:** HS256, `iss` = `recipe-app`, claims `sub`, `iat`, `exp` (15 minutes), `roles` (names without `ROLE_`). The token holds no password and no personal data. A token with another `iss`, a wrong signature or an expired `exp` is **401**.
 - **401 / 403** are written inside the filter chain (`RestAuthenticationEntryPoint`, `RestAccessDeniedHandler`) as `{code, message, correlationId}`: `UNAUTHENTICATED` / `valid token required` and `FORBIDDEN` / `not allowed for your role`. `X-Correlation-Id` is echoed or minted.
-- **Bad login:** unknown email and wrong password are the same **401** `bad email or password`.
+- **Bad login:** unknown user and wrong password are the same **401** `bad username or password`.
 - **Locked action:** the controller passes `Authentication.getName()` to `RecipeService.approve`, which also has `@PreAuthorize("hasRole('SENIOR')")`. Domain policy (`RecipePolicy`) stays plain Java. If the policy forbids the move (e.g. DRAFT to PUBLISHED) the answer is **409** `ILLEGAL_TRANSITION` and the row does not change.
-- **Passwords:** BCrypt through `PasswordEncoderFactories.createDelegatingPasswordEncoder()`. Two in-memory users exist only on the `dev` profile (`junior` / `juniorPass123`, `senior` / `seniorPass123`). No user table.
+- **Passwords:** BCrypt through `PasswordEncoderFactories.createDelegatingPasswordEncoder()`. Accounts live in the `app_user` table (Flyway `V2`, username + email, only the hash is stored). The `dev` profile seeds two classroom users at startup (`junior` / `junior@recipe.app` / `juniorPass123`, `senior` / `senior@recipe.app` / `seniorPass123`); prod seeds nobody.
 - **Secret:** `app.jwt.secret` in `application-dev.yaml` (classroom value); `${CSS_JWT_SECRET}` in `application-prod.yaml`, no default; none in `application.yaml` or Java. Shorter than 32 bytes fails at startup.
 
 ## Auth page
 
-`mvn spring-boot:run`, then open <http://localhost:8080/>. The page (`src/main/resources/static/`) is served by the same process. Path: wrong password (401 text) → log in as `junior` → create, submit → **Approve** shows 403 and the status unchanged → log out → log in as `senior` → **Approve** succeeds (PUBLISHED) → log out → **Read** shows 401. The token lives in a JavaScript variable only (not in the URL, `localStorage` or the page).
+`mvn spring-boot:run`, then open <http://localhost:8080/>. The page (`src/main/resources/static/`) is served by the same process. Path: wrong password (401 text) → log in as `junior` (or `junior@recipe.app`) → create, submit → **Approve** shows 403 and the status unchanged → log out → log in as `senior` → **Approve** succeeds (PUBLISHED) → log out → **Read** shows 401. The token lives in a JavaScript variable only (not in the URL, `localStorage` or the page).
 
 ## Configuration and Profiles
 
 | File | Holds |
 | :--- | :--- |
-| `application.yaml` | Shared: JPA `validate`, Flyway, error-leak settings, actuator exposure. `spring.profiles.default: dev`. No password. |
+| `application.yaml` | Shared: JPA `validate`, Flyway, error-leak settings, actuator exposure (`health, info`), `server.port: ${PORT:8080}`. `spring.profiles.default: dev`. No password. |
 | `application-dev.yaml` | Laptop: PostgreSQL `localhost:5432/css` (`css`/`css`), downstream `http://localhost:9090`, timeout `2s`, `app.jwt.secret` (classroom value, 32+ chars). |
 | `application-prod.yaml` | Reads `CSS_DB_URL`, `CSS_DB_USER`, `CSS_DB_PASSWORD`, `CSS_DOWNSTREAM_URL`, `CSS_JWT_SECRET`. No default secret. Activate with `SPRING_PROFILES_ACTIVE=prod`. |
 
-Actuator exposes only `health` (200, `UP`, no details, no token needed). Every other `/actuator/**` path is closed by the filter chain: 401 without a token, 403 with one.
+Actuator exposes only `health` and `info` (`exposure.include: health, info`). `health` is 200 `{"status":"UP"}`, no details, no token. `info` stays closed by the filter chain (401 without a token, 403 with one). `metrics`, `env`, `heapdump` and every other `/actuator/**` path are not exposed: **404**, with or without a token (`ActuatorTest`).
 
 ## Recipe Status Lifecycle
 
@@ -124,11 +124,17 @@ Transactions:
 - `insertTwice("RC-1042")` is one transaction. The second `INSERT` fails, `DuplicateRecipe` is thrown, everything rolls back: count is **0**.
 - `register(...)` is one transaction per call. A second `register` of the same key throws `DuplicateRecipe` and the first row stays: count is **1**.
 
+## More documentation
+
+- [`docs/API.md`](docs/API.md) — the API contract: resources and status codes, error body, versioning and backward compatibility, the duplicate business key.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modular monolith vs microservices, what could become a service, logs/metrics/traces, correlation id, timeouts and retries, the notify-after-commit decision.
+- [`docs/INCIDENTS.md`](docs/INCIDENTS.md) — production failures: symptom, cause, fix, prevention.
+
 ## Build and Run
 
 Requires JDK 21+ and Docker (or a local PostgreSQL with database/user/password `css`).
 
-Start PostgreSQL only (the app itself is not containerised):
+Start PostgreSQL only (for the containerised app see Docker and CI below):
 ```bash
 docker compose up -d
 ```
@@ -197,50 +203,3 @@ Green verify run: **TODO paste the Actions run URL here** (`https://github.com/<
 
 After the local health check and the green run the project is frozen (see `CHANGELOG.md`): bug fixes only until the defense.
 
-## React frontend integration
-
-The Figma-generated React application is in `frontend/code`. It uses React Router, Axios and the existing beige/brown visual system.
-
-Start PostgreSQL and the backend:
-
-```bash
-docker compose up -d postgres
-mvn spring-boot:run
-```
-
-Start the frontend in a separate terminal:
-
-```bash
-cd frontend/code
-npm install
-npm run dev
-```
-
-Create `frontend/code/.env.local` for a different backend URL:
-
-```text
-VITE_API_BASE_URL=http://localhost:8080
-```
-
-Frontend API modules are centralized in `frontend/code/src/services/api.js`. Authentication stores the Bearer token and restores the current user from the `/api/me` response. Public recipe listings are read from the Spring Boot API; saved recipes and profile data come from authenticated endpoints.
-
-Additional recipe and profile endpoints:
-
-| Call | Access |
-| :--- | :--- |
-| `GET /api/v1/recipes` | Public published recipes, with `search`, `category`, `page`, `size` parameters |
-| `GET /api/v1/recipes/{id}` | Public recipe details |
-| `GET /api/v1/recipes/my` | Authenticated current user's recipes |
-| `GET /api/v1/recipes/pending` | SENIOR moderation queue |
-| `POST /api/v1/saved-recipes/{id}` | Save a published recipe |
-| `DELETE /api/v1/saved-recipes/{id}` | Remove a saved recipe |
-| `GET /api/v1/saved-recipes` | Authenticated user's saved recipes |
-| `GET /api/v1/profile` | Authenticated user's profile, own/pending/published/saved recipes |
-
-Build and verification:
-
-```bash
-mvn -q test
-cd frontend/code
-npm run build
-```

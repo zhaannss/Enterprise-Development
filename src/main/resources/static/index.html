@@ -29,19 +29,20 @@
       <div class="devbox">
         <span class="tag">dev only</span>
         <table>
-          <tr><th>email</th><th>password</th><th></th></tr>
-          <tr><td><code>junior@recipe.app</code></td><td><code>juniorPass123</code></td>
-              <td><button type="button" class="ghost" data-fill="junior@recipe.app|juniorPass123">Fill</button></td></tr>
-          <tr><td><code>senior@recipe.app</code></td><td><code>seniorPass123</code></td>
-              <td><button type="button" class="ghost" data-fill="senior@recipe.app|seniorPass123">Fill</button></td></tr>
+          <tr><th>username</th><th>email</th><th>password</th><th></th></tr>
+          <tr><td><code>junior</code></td><td><code>junior@recipe.app</code></td><td><code>juniorPass123</code></td>
+              <td><button type="button" class="ghost" data-fill="junior|juniorPass123">Fill</button></td></tr>
+          <tr><td><code>senior</code></td><td><code>senior@recipe.app</code></td><td><code>seniorPass123</code></td>
+              <td><button type="button" class="ghost" data-fill="senior|seniorPass123">Fill</button></td></tr>
         </table>
+        <p class="hint">Sign in with the username or the email.</p>
       </div>
     </section>
 
     <section class="card">
       <h2>Sign in</h2>
       <form id="login-form" autocomplete="off">
-        <label>Email <input id="email" name="email" type="email" autocomplete="username" required></label>
+        <label>Username or email <input id="username" name="username" autocomplete="username" required></label>
         <label>Password <input id="password" name="password" type="password" required></label>
         <button type="submit">Sign in</button>
       </form>
@@ -58,6 +59,8 @@
       <details id="register-box" class="register">
         <summary>No account? Create one</summary>
         <form id="register-form" autocomplete="off">
+          <label>Username <input id="r-username" name="username" minlength="3" maxlength="32"
+                 pattern="[A-Za-z0-9._\-]+" title="letters, digits, '.', '_' and '-'" required></label>
           <label>Email <input id="r-email" name="email" type="email" maxlength="254" required></label>
           <label>Password (8+ characters) <input id="r-password" name="password" type="password" minlength="8" maxlength="72" required></label>
           <p class="hint">New accounts are always <b>JUNIOR</b>. Saved in the database; the password is stored only as a BCrypt hash.</p>
@@ -94,6 +97,7 @@
       <ol id="log" class="log"></ol>
     </section>
   </main>
+  <script src="/config.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

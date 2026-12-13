@@ -13,7 +13,7 @@
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (accessToken) headers.Authorization = "Bearer " + accessToken;
     try {
-      const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      const res = await fetch((window.API_BASE || "") + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
       const text = await res.text();
       let data = null;
       if (text) { try { data = JSON.parse(text); } catch { data = null; } }
@@ -87,15 +87,15 @@
 
   $("login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const email = $("email").value, password = $("password").value;
+    const username = $("username").value, password = $("password").value;
     $("password").value = "";
-    await signIn(email, password);
+    await signIn(username, password);
   });
 
   // Used by the sign-in form and right after a successful registration.
-  async function signIn(email, password) {
+  async function signIn(login, password) {
     const msg = $("login-msg");
-    const r = await api("POST", "/api/v1/auth/login", { email, password });
+    const r = await api("POST", "/api/v1/auth/login", { username: login, password });
     if (r.status !== 200) {
       accessToken = null;
       msg.className = "msg bad";
@@ -109,7 +109,7 @@
     const me = await api("GET", "/api/me");
     if (me.status !== 200) { signOut("could not read /api/me"); show("GET /api/me", me); return; }
     const role = me.data.authorities.map((a) => a.replace(/^ROLE_/, "")).join(", ");
-    renderSession({ name: me.data.email, role, seconds, minutes: Math.round(seconds / 60) });
+    renderSession({ name: me.data.username, role, seconds, minutes: Math.round(seconds / 60) });
     msg.className = "msg ok"; msg.textContent = "Signed in. The token is kept in memory only.";
     clearTimeout(expiryTimer);
     expiryTimer = setTimeout(() => signOut("Token expired. Sign in again."), seconds * 1000);
@@ -119,9 +119,9 @@
   $("register-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const msg = $("register-msg");
-    const email = $("r-email").value, password = $("r-password").value;
+    const username = $("r-username").value, email = $("r-email").value, password = $("r-password").value;
     $("r-password").value = "";
-    const r = await api("POST", "/api/v1/auth/register", { email, password });
+    const r = await api("POST", "/api/v1/auth/register", { username, email, password });
     show("POST /api/v1/auth/register", r);
     if (r.status !== 201) {
       const d = r.data || {};
@@ -130,10 +130,10 @@
       return;
     }
     msg.className = "msg ok";
-    msg.textContent = "Account " + r.data.email + " created as " + r.data.role + ". Signing you in…";
-    $("r-email").value = "";
+    msg.textContent = "Account " + r.data.username + " (" + r.data.email + ") created as " + r.data.role + ". Signing you in…";
+    $("r-username").value = ""; $("r-email").value = "";
     $("register-box").open = false;
-    await signIn(email, password);
+    await signIn(username, password);
   });
 
   $("logout").addEventListener("click", () => {
@@ -143,7 +143,7 @@
 
   document.querySelectorAll("[data-fill]").forEach((btn) => btn.addEventListener("click", () => {
     const [u, p] = btn.dataset.fill.split("|");
-    $("email").value = u; $("password").value = p;
+    $("username").value = u; $("password").value = p;
   }));
 
   $("c-key").value = "RC-" + Math.floor(1000 + Math.random() * 9000);

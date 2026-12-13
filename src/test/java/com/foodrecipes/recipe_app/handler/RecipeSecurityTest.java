@@ -11,7 +11,7 @@ import com.foodrecipes.recipe_app.domain.RecipeStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
@@ -144,7 +144,7 @@ class RecipeSecurityTest {
     void meReturnsTheNameAndAuthoritiesOfTheToken() throws Exception {
         mvc.perform(get("/api/me").with(as("olga", "ROLE_SENIOR")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("olga"))
+                .andExpect(jsonPath("$.username").value("olga"))
                 .andExpect(jsonPath("$.authorities[0]").value("ROLE_SENIOR"));
     }
 
