@@ -1,0 +1,40 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: render-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Trigger Render for this verified commit
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        shell: bash
+        run: |
+          if [[ -z "$RENDER_DEPLOY_HOOK" ]]; then
+            echo "::error::Set the RENDER_DEPLOY_HOOK repository secret."
+            exit 1
+          fi
+          main_ref=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "${main_ref%%$'\t'*}" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Its workflow will handle the deployment."
+            exit 0
+          fi
+          if ! curl --fail --silent --output /dev/null --max-time 30 --get \
+              --data-urlencode "ref=$GITHUB_SHA" -- "$RENDER_DEPLOY_HOOK"; then
+            echo "::error::Render rejected the deploy request. Check the secret and Render service."
+            exit 1
+          fi
+          echo "Render accepted the verified commit for deployment."
