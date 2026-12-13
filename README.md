@@ -28,7 +28,7 @@ Arrows point **inward**. Domain never imports `org.springframework`, `java.sql` 
 
 - `domain` — Recipe entity types (`RecipeId`, `RecipeStatus`, `RecipeAccount`, `RecipeSaved`), business policy (`RecipePolicy`), invariant rules (`Rule`, `TransitionRule`, `RejectedStopRule`), the `DuplicateRecipe` domain error and the `RecipeNotifier` outbound port. Pure Java, zero framework imports.
 - `config` — Spring configuration (`Application`, `@Bean` definition chain in `RecipeRulesConfig`, `SecurityConfig` filter chain, `JwtConfig` decoder, `MethodSecurityConfig`, dev-only `DevSecurityConfig`) and the services: `RecipeService` (status moves, notifies on publish) and `RecipeRegistrationService` (`@Transactional`, turns a duplicate key into `DuplicateRecipe`).
-- `persistence` — JPA layer: `RecipeEntity` (`@Entity` mapped to the `recipe` table, status stored as text via `@Enumerated(STRING)`), `RecipeRepository` (Spring Data `JpaRepository` with `countByBusinessKey` / `findByBusinessKey`) and `JpaConfig` (entity and repository scanning). JPA annotations stay here, never in `domain`.
+- `persistence` — JPA layer: `RecipeEntity` (`@Entity` mapped to the `recipe` table, status stored as text via `RecipeStatusConverter`), `RecipeRepository` (Spring Data `JpaRepository` with `countByBusinessKey` / `findByBusinessKey`) and `JpaConfig` (entity and repository scanning). JPA annotations stay here, never in `domain`.
 - `client` — `LoggingRecipeNotifier`, the current adapter for the `RecipeNotifier` port (logs only; the real HTTP call is Lab 6), and `DownstreamProperties` (`app.downstream.base-url` + `timeout`, bound from yaml).
 - `dto` — Vendor payload mapping (`VendorRecipeStatusDto`) converting external status representations to domain `RecipeStatus`.
 - `security` — `JwtProperties` (`app.jwt.*`, rejects a secret shorter than 32 bytes), `TokenService` (signs the HS256 token), and the 401/403 writers used inside the filter chain.
@@ -84,7 +84,7 @@ Chain order in `SecurityConfig` follows this table; the first match wins: login,
 
 ## Auth page
 
-`mvn spring-boot:run`, then open <http://localhost:8080/>. The page (`src/main/resources/static/`) is served by the same process. Path: wrong password (401 text) → log in as `junior` (or `junior@recipe.app`) → create, submit → **Approve** shows 403 and the status unchanged → log out → log in as `senior` → **Approve** succeeds (PUBLISHED) → log out → **Read** shows 401. The token lives in a JavaScript variable only (not in the URL, `localStorage` or the page).
+`mvn install && mvn -pl app spring-boot:run`, then open <http://localhost:8080/>. The page (`app/src/main/resources/static/`) is served by the same process. Path: wrong password (401 text) → log in as `junior` (or `junior@recipe.app`) → create, submit → **Approve** shows 403 and the status unchanged → log out → log in as `senior` → **Approve** succeeds (PUBLISHED) → log out → **Read** shows 401. The token lives in a JavaScript variable only (not in the URL, `localStorage` or the page).
 
 ## Configuration and Profiles
 
@@ -109,7 +109,7 @@ The database `CHECK` lists exactly these four statuses.
 
 ## Database
 
-The table is written by hand as a Flyway migration in [`src/main/resources/db/migration/V1__create_recipe_table.sql`](src/main/resources/db/migration/V1__create_recipe_table.sql). Flyway applies it on startup and records it in `flyway_schema_history`. Hibernate does not create tables: `spring.jpa.hibernate.ddl-auto=validate` only checks that `RecipeEntity` matches the table. A schema change is a new file (`V2__...sql`); never edit an applied migration.
+The table is written by hand as a Flyway migration in [`app/src/main/resources/db/migration/V1__create_recipe_table.sql`](app/src/main/resources/db/migration/V1__create_recipe_table.sql). Flyway applies it on startup and records it in `flyway_schema_history`. Hibernate does not create tables: `spring.jpa.hibernate.ddl-auto=validate` only checks that `RecipeEntity` matches the table. A schema change is a new file (`V2__...sql`); never edit an applied migration.
 
 | Column | Meaning |
 | :--- | :--- |
@@ -152,7 +152,7 @@ mvn -q verify
 
 Run the Spring Boot application:
 ```bash
-mvn spring-boot:run
+mvn install && mvn -pl app spring-boot:run
 ```
 
 If port 5432 is already used on your machine, run PostgreSQL on another port and override the URL, e.g. `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/css mvn -q verify`.
