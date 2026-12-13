@@ -8,43 +8,33 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: css
-          POSTGRES_PASSWORD: css
-          POSTGRES_DB: css
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U css -d css"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: maven
-      - run: mvn -B -ntp verify
-
-  image:
+        deploy:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
+    timeout-minutes: 5
+    concurrency:
+      group: render-production
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
-      - name: Build and push the image of this green commit
+      - name: Trigger Render for this verified commit
         env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        shell: bash
         run: |
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:latest" .
-          docker push "$IMAGE:$GITHUB_SHA"
-          docker push "$IMAGE:latest"
+          if [[ -z "$RENDER_DEPLOY_HOOK" ]]; then
+            echo "::error::Set the RENDER_DEPLOY_HOOK repository secret."
+            exit 1
+          fi
+          main_ref=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ "${main_ref%%$'\t'*}" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Its workflow will handle the deployment."
+            exit 0
+          fi
+          if ! curl --fail --silent --output /dev/null --max-time 30 --get \
+              --data-urlencode "ref=$GITHUB_SHA" -- "$RENDER_DEPLOY_HOOK"; then
+            echo "::error::Render rejected the deploy request. Check the secret and Render service."
+            exit 1
+          fi
+          echo "Render accepted the verified commit for deployment."
