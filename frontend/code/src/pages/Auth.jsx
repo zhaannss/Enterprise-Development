@@ -1,12 +1,13 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
 
 export default function Auth({ mode }) {
   const isRegister = mode === "register";
   const navigate = useNavigate();
+  const { state } = useLocation();
   const { login, register: registerAccount } = useAuth();
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
@@ -26,11 +27,9 @@ export default function Auth({ mode }) {
     try {
       if (isRegister) {
         await registerAccount({ username, email, password });
-        await login({ login: username, password });
-      } else {
-        await login({ login: username, password });
       }
-      navigate("/profile");
+      const user = await login({ login: username, password });
+      navigate(state?.fromAdmin && user.role === "SENIOR" ? "/admin" : "/profile", { replace: true });
     } catch (err) {
       const { code, message, correlationId } = err.response?.data || {};
       setError([code, message, correlationId].filter(Boolean).join(" · ") || "Authentication failed.");
@@ -47,7 +46,7 @@ export default function Auth({ mode }) {
             <div><span className="eyebrow">{isRegister ? "JOIN THE COMMUNITY" : "THE COMMUNITY COOKBOOK"}</span><h1>{isRegister ? "Create your account" : "Welcome back."}</h1><p>{isRegister ? "A little inspiration for every kitchen." : "Sign in to return to your community cookbook."}</p></div>
             <label className="field"><span>{isRegister ? "Username" : "Username or email"}</span><input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={isRegister ? "aigerim" : "aigerim or you@example.com"} required autoComplete="username" /></label>
             {isRegister && <label className="field"><span>Email address</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required /></label>}
-            <label className="field password-field"><span>Password</span><div><input type={visible ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength="8" /><button type="button" onClick={() => setVisible(!visible)} aria-label="Show password">{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></label>
+            <label className="field password-field"><span>Password</span><div><input type={visible ? "text" : "password"} autoComplete={isRegister ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={isRegister ? 8 : undefined} /><button type="button" onClick={() => setVisible(!visible)} aria-label={visible ? "Hide password" : "Show password"}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></label>
             {isRegister && <label className="field"><span>Confirm password</span><input type={visible ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength="8" /></label>}
             {!isRegister && <Link className="text-link" to="/defense">Open the defense walkthrough</Link>}
             {error && <p className="auth-warning" role="alert">{error}</p>}

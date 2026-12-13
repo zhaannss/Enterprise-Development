@@ -10,7 +10,6 @@ export default function Footer() {
         </div>
         <div className="footer-links">
           <div><Link to="/explore">Explore</Link><Link to="/saved">Saved</Link><Link to="/create">Create</Link></div>
-          <small>© Pinterest · Instagram</small>
         </div>
       </div>
     </footer>

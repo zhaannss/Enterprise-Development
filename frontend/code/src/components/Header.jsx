@@ -17,9 +17,16 @@ export default function Header({ authOnly = false }) {
         </Link>
         {authOnly ? <Link className="back-home" to="/">Back to home</Link> : (
           <>
-            <button className="menu-button" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <X /> : <Menu />}</button>
-            <nav className={open ? "main-nav open" : "main-nav"}>
+            <button type="button" className="menu-button" onClick={() => setOpen(!open)} aria-label="Toggle navigation" aria-expanded={open} aria-controls="main-navigation">{open ? <X /> : <Menu />}</button>
+            <nav id="main-navigation" className={open ? "main-nav open" : "main-nav"}>
               {links.map(([label, path]) => <NavLink key={path} to={path} end={path === "/"} onClick={() => setOpen(false)}>{label}</NavLink>)}
+              {user?.role === "SENIOR" && <NavLink to="/admin" onClick={() => setOpen(false)}>Admin Panel</NavLink>}
+              {!isAuthenticated && (
+                <span className="mobile-account-actions">
+                  <Link to="/login" onClick={() => setOpen(false)}>Log in</Link>
+                  <Link to="/register" onClick={() => setOpen(false)}>Register</Link>
+                </span>
+              )}
             </nav>
             {isAuthenticated ? (
               <Link className="user-account" to="/profile">
