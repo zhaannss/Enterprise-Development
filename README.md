@@ -150,3 +150,97 @@ mvn spring-boot:run
 ```
 
 If port 5432 is already used on your machine, run PostgreSQL on another port and override the URL, e.g. `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/css mvn -q verify`.
+## Downstream (Lab 6)
+
+**Call:** `POST {app.downstream.base-url}/notifications` with `{"event":"RECIPE_PUBLISHED","recipeId":"<uuid>"}` (no title, no personal data). Made by `HttpRecipeNotifier` through a `RestClient` built from `DownstreamProperties`; connect and read timeout are that one `Duration` (`timeout: 2s` in `application-dev.yaml`; the test uses 200ms in code only). The POST is attempted **once**: no retry. There is no read to retry.
+
+**It is a side effect after commit, not a required check.** `approve` commits `MODERATION -> PUBLISHED` first, then notifies. A timeout therefore **does not fail** the action:
+
+| | Required call (budget, HR) | **Side effect after commit (this product: publish notification)** |
+| --- | --- | --- |
+| When | Before the status change | **After the row has committed** |
+| Timeout or 5xx | 503 `DOWNSTREAM`, row unchanged | **`approve` answers 200. The row stays `PUBLISHED`.** |
+| What we log | `correlationId` and the domain error | **`correlationId` (from the log pattern) and that the notifier failed** |
+| Second time | Do not call again if the status already moved | **A second `approve` finds `PUBLISHED`, returns it with 200 and does not call downstream again** |
+
+| Downstream answer | Domain exception | Effect on `approve` |
+| --- | --- | --- |
+| 2xx in time | none | 200, `PUBLISHED` |
+| Timeout, connection refused, 429, 5xx | `DownstreamUnavailable` | caught and logged, **200, `PUBLISHED`** |
+| 400, 401, 404, 409 (other 4xx) | `DownstreamRejected` | caught and logged, **200, `PUBLISHED`** |
+
+Both exceptions live in `domain` and have no Spring import. `503 DOWNSTREAM` and `422 DOWNSTREAM_REJECTED` are **not** part of `approve`: springdoc lists only 200, 401, 403, 404, 409 for it. Tests: `DownstreamClientTest` (real `127.0.0.1` socket, 1 s sleep, 200 ms client; 503 and 400 mocks count exactly 1 request), `RecipeServiceTest` (notifier runs after the transaction ends; failures keep `PUBLISHED`; second call does not hit the client), `ApproveDownstreamApiTest` (same with PostgreSQL).
+
+## Docker and CI (Lab 6)
+
+PostgreSQL runs on the host (classroom database `css`). Inside the container `localhost` is the container, so the host is `host.docker.internal`. Image name: `recipe-app:local`.
+
+```text
+docker build -t recipe-app:local .
+docker run --rm -p 8080:8080 ^
+  -e SPRING_PROFILES_ACTIVE=prod ^
+  -e CSS_DB_URL=jdbc:postgresql://host.docker.internal:5432/css ^
+  -e CSS_DB_USER=css ^
+  -e CSS_DB_PASSWORD=css ^
+  -e CSS_JWT_SECRET=<32+ characters, the dev secret is fine here> ^
+  -e APP_DOWNSTREAM_BASEURL=http://host.docker.internal:9090 ^
+  recipe-app:local
+```
+
+(On Linux/macOS replace `^` with `\`.) Then `GET http://localhost:8080/actuator/health` is **200** `{"status":"UP"}` and `GET http://localhost:8080/actuator/env` is **404** (`heapdump` and `metrics` too). The image is a JRE and one jar, runs as user `app`, and holds no secret. No public URL.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `mvn -B -ntp verify` on every push and pull request against Postgres 16 with the `dev` profile.
+
+CD after a green build: the `image` job runs only when `verify` is green and only on a push to `main`. It builds this Dockerfile and pushes `ghcr.io/<owner>/<repo>:<commit sha>` and `:latest` to GitHub Container Registry with the workflow's own `GITHUB_TOKEN` (`packages: write` for that job only). A red build publishes nothing. The same image runs everywhere; only the environment variables differ. There is no deploy job and no public URL.
+
+Green verify run: **TODO paste the Actions run URL here** (`https://github.com/<owner>/<repo>/actions/runs/<id>`).
+
+After the local health check and the green run the project is frozen (see `CHANGELOG.md`): bug fixes only until the defense.
+
+## React frontend integration
+
+The Figma-generated React application is in `frontend/code`. It uses React Router, Axios and the existing beige/brown visual system.
+
+Start PostgreSQL and the backend:
+
+```bash
+docker compose up -d postgres
+mvn spring-boot:run
+```
+
+Start the frontend in a separate terminal:
+
+```bash
+cd frontend/code
+npm install
+npm run dev
+```
+
+Create `frontend/code/.env.local` for a different backend URL:
+
+```text
+VITE_API_BASE_URL=http://localhost:8080
+```
+
+Frontend API modules are centralized in `frontend/code/src/services/api.js`. Authentication stores the Bearer token and restores the current user from the `/api/me` response. Public recipe listings are read from the Spring Boot API; saved recipes and profile data come from authenticated endpoints.
+
+Additional recipe and profile endpoints:
+
+| Call | Access |
+| :--- | :--- |
+| `GET /api/v1/recipes` | Public published recipes, with `search`, `category`, `page`, `size` parameters |
+| `GET /api/v1/recipes/{id}` | Public recipe details |
+| `GET /api/v1/recipes/my` | Authenticated current user's recipes |
+| `GET /api/v1/recipes/pending` | SENIOR moderation queue |
+| `POST /api/v1/saved-recipes/{id}` | Save a published recipe |
+| `DELETE /api/v1/saved-recipes/{id}` | Remove a saved recipe |
+| `GET /api/v1/saved-recipes` | Authenticated user's saved recipes |
+| `GET /api/v1/profile` | Authenticated user's profile, own/pending/published/saved recipes |
+
+Build and verification:
+
+```bash
+mvn -q test
+cd frontend/code
+npm run build
+```

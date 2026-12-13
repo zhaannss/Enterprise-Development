@@ -10,6 +10,10 @@ import com.foodrecipes.recipe_app.persistence.RecipeRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.foodrecipes.recipe_app.persistence.UserAccountEntity;
+import com.foodrecipes.recipe_app.persistence.RecipeIngredientEntity;
+import com.foodrecipes.recipe_app.persistence.RecipeStepEntity;
+import com.foodrecipes.recipe_app.handler.CreateRecipeRequest;
 
 import java.sql.SQLException;
 import java.util.UUID;
@@ -43,6 +47,31 @@ public class RecipeRegistrationService {
         return recipes.findById(UUID.fromString(id.value()))
                 .map(RecipeRegistrationService::toRecipe)
                 .orElseThrow(() -> new RecipeNotFound(id));
+    }
+
+    @Transactional
+    public RecipeEntity registerFull(RecipeId id, CreateRecipeRequest request, UserAccountEntity author) {
+        if (id == null) throw new IllegalArgumentException("Recipe ID cannot be null");
+        requireText(request.businessKey(), "Business key");
+        requireText(request.title(), "Title");
+        try {
+            RecipeEntity entity = new RecipeEntity(id, request.businessKey(), RecipeStatus.DRAFT, request.title());
+            entity.setDetails(author, request.description(), request.category(), request.mainImageUrl(),
+                    request.preparationTime(), request.cookingTime(), request.servings(), request.difficulty());
+            for (int i = 0; i < request.ingredients().size(); i++) {
+                CreateRecipeRequest.IngredientRequest item = request.ingredients().get(i);
+                entity.getIngredients().add(new RecipeIngredientEntity(UUID.randomUUID(), entity,
+                        item.name(), item.quantity(), item.unit(), i));
+            }
+            for (int i = 0; i < request.steps().size(); i++) {
+                CreateRecipeRequest.StepRequest item = request.steps().get(i);
+                entity.getSteps().add(new RecipeStepEntity(UUID.randomUUID(), entity,
+                        i + 1, item.instruction(), item.imageUrl()));
+            }
+            return recipes.saveAndFlush(entity);
+        } catch (DataIntegrityViolationException ex) {
+            throw translate(ex, request.businessKey());
+        }
     }
 
     @Transactional
