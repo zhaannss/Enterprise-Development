@@ -18,12 +18,12 @@ api.interceptors.request.use((config) => {
 });
 
 export const recipeApi = {
-  list: (params) => api.get("/api/v1/recipes", { params }),
-  get: (id) => api.get(`/api/v1/recipes/${id}`),
+  list: (params, signal) => api.get("/api/v1/recipes", { params, signal }),
+  get: (id, signal) => api.get(`/api/v1/recipes/${id}`, { signal }),
   create: (data) => api.post("/api/v1/recipes", data),
   submit: (id) => api.post(`/api/v1/recipes/${id}/submit`),
   approve: (id) => api.post(`/api/v1/recipes/${id}/approve`),
-  pending: (params) => api.get("/api/v1/recipes/pending", { params }),
+  pending: (params, signal) => api.get("/api/v1/recipes/pending", { params, signal }),
   my: (params) => api.get("/api/v1/recipes/my", { params }),
 };
 
@@ -34,11 +34,11 @@ export const authApi = {
 };
 
 export const savedApi = {
-  list: () => api.get("/api/v1/saved-recipes"),
+  list: (signal) => api.get("/api/v1/saved-recipes", { signal }),
   save: (id) => api.post(`/api/v1/saved-recipes/${id}`),
   remove: (id) => api.delete(`/api/v1/saved-recipes/${id}`),
 };
 
-export const profileApi = { get: () => api.get("/api/v1/profile") };
+export const profileApi = { get: (signal) => api.get("/api/v1/profile", { signal }) };
 
 export default api;

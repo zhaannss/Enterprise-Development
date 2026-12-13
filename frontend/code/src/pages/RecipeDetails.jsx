@@ -4,37 +4,52 @@ import Layout from "../components/Layout";
 import RecipeCard from "../components/RecipeCard";
 import { useRecipes } from "../context/RecipeContext";
 import { useAuth } from "../context/AuthContext";
+import { useRecipeBookmark } from "../context/useRecipeBookmark";
+import UnauthorizedMessage from "../components/UnauthorizedMessage";
 import { useEffect, useState } from "react";
 import { recipeApi } from "../services/api";
 
 export default function RecipeDetails() {
   const { id } = useParams();
-  const { recipes, savedIds, toggleSaved } = useRecipes();
+  const { recipes } = useRecipes();
   const { isAuthenticated } = useAuth();
-  const [authError, setAuthError] = useState(false);
+  const bookmark = useRecipeBookmark(id);
+  const [shareStatus, setShareStatus] = useState("");
+  const [shareUrl, setShareUrl] = useState("");
   const [recipe, setRecipe] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    recipeApi.get(id)
+    if (!isAuthenticated) return;
+    const controller = new AbortController();
+    setRecipe(null);
+    setError("");
+    setShareStatus("");
+    setShareUrl("");
+    recipeApi.get(id, controller.signal)
       .then((response) => setRecipe({
         ...response.data,
         image: response.data.mainImageUrl || "/assets/e00a24a9f00867db.png",
-        time: response.data.cookingTime || "N/A",
-        author: response.data.author?.email || response.data.author?.username || "Community cook",
+        author: response.data.author?.username || "Community cook",
       }))
-      .catch((err) => setError(err.response?.data?.message || "Could not load recipe"));
-  }, [id]);
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err.response?.data?.message || "Could not load recipe");
+      });
+    return () => controller.abort();
+  }, [id, isAuthenticated]);
+  if (!isAuthenticated) return <Layout><UnauthorizedMessage action="read this recipe" /></Layout>;
   if (error) return <Layout><div className="page-container"><p className="auth-warning" role="alert">{error}</p></div></Layout>;
   if (!recipe) return <Layout><div className="page-container" role="status">Loading recipe...</div></Layout>;
-  const saved = savedIds.includes(recipe.id);
-  const handleSave = () => {
-    if (!isAuthenticated) {
-      setAuthError(true);
-      return;
+  async function shareRecipe() {
+    const url = new URL(`/recipe/${recipe.id}`, window.location.origin).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareUrl("");
+      setShareStatus("Recipe link copied.");
+    } catch {
+      setShareUrl(url);
+      setShareStatus("Copy the recipe link below.");
     }
-    setAuthError(false);
-    toggleSaved(recipe.id);
-  };
+  }
   return (
     <Layout>
       <div className="page-container detail-page">
@@ -46,9 +61,23 @@ export default function RecipeDetails() {
             <h1>{recipe.title}</h1>
             <p>{recipe.description}</p>
             <div className="author"><img src="/assets/a95c293f7cb677dc.png" alt="" /><strong>By {recipe.author}</strong></div>
-            <div className="detail-meta"><span>Prep · 10 min</span><span><Clock size={13} /> Cook · {recipe.time}</span><span><Users size={13} /> Serves 4</span></div>
-            <div className="action-row"><button className="button primary" onClick={handleSave}>{saved && isAuthenticated ? "Unsave Recipe" : "Save Recipe"}</button><button className="button outline" onClick={() => navigator.clipboard?.writeText(window.location.href)}>Share Recipe</button></div>
-            {authError && <p className="auth-warning" role="alert">401 · Please log in to save recipes.</p>}
+            <div className="detail-meta">
+              {recipe.preparationTime && <span>Prep · {recipe.preparationTime}</span>}
+              {recipe.cookingTime && <span><Clock size={13} /> Cook · {recipe.cookingTime}</span>}
+              {recipe.servings && <span><Users size={13} /> Serves {recipe.servings}</span>}
+              {recipe.difficulty && <span>{recipe.difficulty}</span>}
+            </div>
+            <div className="action-row">
+              {recipe.status === "PUBLISHED" && (
+                <button type="button" className="button primary" disabled={bookmark.busy} onClick={bookmark.toggle}>
+                  {bookmark.saved ? "Unsave Recipe" : "Save Recipe"}
+                </button>
+              )}
+              <button type="button" className="button outline" onClick={shareRecipe}>Share Recipe</button>
+            </div>
+            {bookmark.error && <p className="auth-warning" role="alert">{bookmark.error}</p>}
+            {shareStatus && <p role="status">{shareStatus}</p>}
+            {shareUrl && <label className="field"><span>Recipe link</span><input readOnly value={shareUrl} onFocus={(event) => event.target.select()} /></label>}
           </div>
         </section>
         <section className="method-layout">

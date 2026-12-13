@@ -4,8 +4,7 @@ import com.foodrecipes.recipe_app.domain.RecipeId;
 import com.foodrecipes.recipe_app.domain.RecipeStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.ManyToOne;
@@ -30,7 +29,7 @@ public class RecipeEntity {
     @Column(name = "business_key", nullable = false, unique = true)
     private String businessKey;
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = RecipeStatusConverter.class)
     @Column(nullable = false)
     private RecipeStatus status;
 

@@ -1,19 +1,34 @@
 import { Search } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import Layout from "../components/Layout";
 import RecipeCard from "../components/RecipeCard";
 import { categories } from "../data/recipes";
 import { useRecipes } from "../context/RecipeContext";
+import { useAuth } from "../context/AuthContext";
 
 export default function Home({ explore = false }) {
   const { recipes, loading, error } = useRecipes();
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
-  const filtered = useMemo(() => recipes.filter((recipe) =>
-    (!category || recipe.category === category) &&
-    (!query || `${recipe.title} ${recipe.category} ${recipe.description}`.toLowerCase().includes(query.toLowerCase()))
-  ), [recipes, query, category]);
+  const { isAuthenticated } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const query = params.get("q") || "";
+  const category = params.get("category") || "";
+  const searching = Boolean(query || category);
+  const filtered = recipes.filter((recipe) => {
+    const ingredients = (recipe.ingredients || []).map(({ name }) => name);
+    const text = [recipe.title, recipe.category, recipe.description, ...ingredients].join(" ").toLowerCase();
+    return (!category || recipe.category === category) && text.includes(query.toLowerCase());
+  });
+
+  function updateFilter(name, value) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setParams(next);
+  }
+
+  const search = isAuthenticated
+    ? <SearchBar key={query} query={query} onSearch={(value) => updateFilter("q", value)} />
+    : <Link className="button primary" to="/login">Log in to browse recipes</Link>;
 
   return (
     <Layout>
@@ -24,7 +39,7 @@ export default function Home({ explore = false }) {
               <span className="eyebrow">✦ THE COMMUNITY COOKBOOK</span>
               <h1>Discover Your<br />Next Favorite<br />Recipe</h1>
               <p>Find something worth cooking tonight. Discover seasonal favorites, save what you love, and share the dishes that feel like home.</p>
-              <SearchBar query={query} setQuery={setQuery} />
+              {search}
               <Link className="text-link" to="/explore">Explore Recipes →</Link>
             </div>
             <div className="hero-image"><img src="/assets/e00a24a9f00867db.png" alt="Roasted salmon with lemon and thyme" /><span>TODAY'S PICK · LEMON & THYME SALMON</span></div>
@@ -36,28 +51,35 @@ export default function Home({ explore = false }) {
             <span className="eyebrow">THE COMMUNITY COOKBOOK</span>
             <h1>Explore recipes</h1>
             <p>Search by ingredient, dish or category and find your next favorite.</p>
-            <SearchBar query={query} setQuery={setQuery} />
+            {search}
           </section>
         )}
 
-        <section className="category-section">
+        {isAuthenticated && <section className="category-section">
           <div className="section-heading"><span className="eyebrow">FIND YOUR INSPIRATION</span><h2>Browse by category</h2></div>
           <div className="category-grid">
-            {categories.map((item, index) => <button key={item} className={category === item ? "category active" : "category"} onClick={() => setCategory(category === item ? "" : item)}><img src={recipes[index % Math.max(recipes.length, 1)]?.image || "/assets/e00a24a9f00867db.png"} alt="" /><span>{item}</span></button>)}
+            {categories.map((item) => (
+              <button key={item} type="button" className={category === item ? "category active" : "category"}
+                aria-pressed={category === item} onClick={() => updateFilter("category", category === item ? "" : item)}>
+                <img src={recipes.find((recipe) => recipe.category === item)?.image || "/assets/e00a24a9f00867db.png"} alt="" />
+                <span>{item}</span>
+              </button>
+            ))}
           </div>
-        </section>
+        </section>}
 
-        <section className="recipes-section">
-          <div className="section-title-row"><div><span className="eyebrow">{explore ? "COOK SOMETHING WONDERFUL" : "THE COMMUNITY LOVES"}</span><h2>{explore ? "All recipes" : "Popular recipes"}</h2></div>{!explore && <Link to="/explore">View all recipes ↗</Link>}</div>
-          <p>{filtered.length ? "The dishes our home cooks come back to again and again." : "No recipes match your search yet."}</p>
+        {isAuthenticated && <section className="recipes-section">
+          <div className="section-title-row">
+            <h2>{searching ? "Search results" : explore ? "All recipes" : "Recently published"}</h2>
+            {!explore && !searching && <Link to="/explore">View all recipes ↗</Link>}
+          </div>
           {loading && <p role="status">Loading recipes...</p>}
           {error && <p className="auth-warning" role="alert">{error}</p>}
-          <div className="recipe-grid">{filtered.slice(0, explore ? 7 : 3).map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} />)}</div>
-        </section>
+          {!loading && !error && <p role="status">{filtered.length ? `${filtered.length} recipes` : "No recipes match your search."}</p>}
+          <div className="recipe-grid">{(explore || searching ? filtered : filtered.slice(0, 3)).map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} />)}</div>
+        </section>}
 
         {!explore && <>
-          <RecipeRow title="Latest recipes" recipes={recipes.slice(0, 2)} />
-          <RecipeRow title="Recommended recipes" recipes={recipes.slice(5, 7)} />
           <section className="community-banner"><h2>Good food is even better shared.</h2><Link className="button primary" to="/create">Share a recipe ↗</Link></section>
         </>}
       </div>
@@ -65,10 +87,17 @@ export default function Home({ explore = false }) {
   );
 }
 
-function SearchBar({ query, setQuery }) {
-  return <form className="search-bar" onSubmit={(e) => e.preventDefault()}><Search size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search for recipes, ingredients..." /><button className="button primary small">Search</button></form>;
-}
+function SearchBar({ query, onSearch }) {
+  function submit(event) {
+    event.preventDefault();
+    onSearch(new FormData(event.currentTarget).get("q").trim());
+  }
 
-function RecipeRow({ title, recipes }) {
-  return <section className="recipes-section"><div className="section-heading"><span className="eyebrow">FRESH FROM THE KITCHEN</span><h2>{title}</h2></div><div className="recipe-grid two">{recipes.map((recipe) => <RecipeCard key={recipe.id} recipe={recipe} wide />)}</div></section>;
+  return (
+    <form className="search-bar" onSubmit={submit}>
+      <Search size={18} aria-hidden="true" />
+      <input type="search" name="q" aria-label="Search recipes" defaultValue={query} placeholder="Search for recipes, ingredients..." />
+      <button type="submit" className="button primary small">Search</button>
+    </form>
+  );
 }
