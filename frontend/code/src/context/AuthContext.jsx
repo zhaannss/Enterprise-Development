@@ -1,34 +1,34 @@
 import { createContext, useContext, useMemo, useState } from "react";
-import { authApi } from "../services/api";
+import { authApi, setAccessToken } from "../services/api";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    const stored = localStorage.getItem("authUser");
-    return stored ? JSON.parse(stored) : null;
-  });
+  const [user, setUser] = useState(null);
 
-  const login = async ({ email, password }) => {
-    const response = await authApi.login({ email, password });
-    localStorage.setItem("authToken", response.data.accessToken);
-    const me = await authApi.me();
-    const role = (me.data.authorities || [])
-      .find((item) => item === "ROLE_SENIOR" || item === "ROLE_JUNIOR")
-      ?.replace("ROLE_", "") || "JUNIOR";
-    const nextUser = { email: me.data.email, role };
-    localStorage.setItem("authUser", JSON.stringify(nextUser));
-    setUser(nextUser);
-    return nextUser;
+  const login = async ({ login: name, password }) => {
+    const response = await authApi.login({ username: name, password });
+    setAccessToken(response.data.accessToken);
+    try {
+      const me = await authApi.me();
+      const role = (me.data.authorities || [])
+        .find((item) => item === "ROLE_SENIOR" || item === "ROLE_JUNIOR")
+        ?.replace("ROLE_", "") || "JUNIOR";
+      const nextUser = { username: me.data.username, role, expiresIn: response.data.expiresIn };
+      setUser(nextUser);
+      return nextUser;
+    } catch (err) {
+      setAccessToken(null);
+      throw err;
+    }
   };
 
-  const register = async ({ email, password }) => {
-    await authApi.register({ email, password });
+  const register = async ({ username, email, password }) => {
+    await authApi.register({ username, email, password });
   };
 
   const logout = () => {
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("authUser");
+    setAccessToken(null);
     setUser(null);
   };
 

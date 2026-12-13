@@ -1,10 +1,6 @@
 package com.foodrecipes.recipe_app.handler;
 
-import com.foodrecipes.recipe_app.persistence.RecipeEntity;
-import com.foodrecipes.recipe_app.persistence.RecipeRepository;
-import com.foodrecipes.recipe_app.persistence.SavedRecipeEntity;
-import com.foodrecipes.recipe_app.persistence.SavedRecipeRepository;
-import com.foodrecipes.recipe_app.persistence.UserAccountRepository;
+import com.foodrecipes.recipe_app.config.RecipeLibraryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -22,40 +18,27 @@ import java.util.UUID;
 @RestController
 @RequestMapping(path = "/api/v1/saved-recipes", produces = MediaType.APPLICATION_JSON_VALUE)
 public class SavedRecipeController {
-    private final SavedRecipeRepository saved;
-    private final RecipeRepository recipes;
-    private final UserAccountRepository users;
 
-    public SavedRecipeController(SavedRecipeRepository saved, RecipeRepository recipes, UserAccountRepository users) {
-        this.saved = saved;
-        this.recipes = recipes;
-        this.users = users;
+    private final RecipeLibraryService library;
+
+    public SavedRecipeController(RecipeLibraryService library) {
+        this.library = library;
     }
 
     @GetMapping
     public List<RecipeDetailsResponse> list(Authentication authentication) {
-        var user = users.findByEmail(authentication.getName()).orElseThrow();
-        return saved.findRecipesByUserId(user.getId()).stream().map(RecipeDetailsResponse::from).toList();
+        return library.saved(authentication.getName(), RecipeDetailsResponse::from);
     }
 
     @PostMapping("/{id}")
     @ResponseStatus(HttpStatus.CREATED)
     public RecipeDetailsResponse save(@PathVariable UUID id, Authentication authentication) {
-        var user = users.findByEmail(authentication.getName()).orElseThrow();
-        var recipe = recipes.findById(id).orElseThrow();
-        if (recipe.getStatus() != com.foodrecipes.recipe_app.domain.RecipeStatus.PUBLISHED) {
-            throw new IllegalArgumentException("Only published recipes can be saved");
-        }
-        if (!saved.existsByUserIdAndRecipeId(user.getId(), id)) {
-            saved.saveAndFlush(new SavedRecipeEntity(UUID.randomUUID(), user, recipe));
-        }
-        return RecipeDetailsResponse.from(recipe);
+        return library.save(authentication.getName(), id, RecipeDetailsResponse::from);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void remove(@PathVariable UUID id, Authentication authentication) {
-        var user = users.findByEmail(authentication.getName()).orElseThrow();
-        saved.findByUserIdAndRecipeId(user.getId(), id).ifPresent(saved::delete);
+        library.unsave(authentication.getName(), id);
     }
 }

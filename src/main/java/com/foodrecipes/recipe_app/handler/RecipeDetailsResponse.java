@@ -28,7 +28,7 @@ public record RecipeDetailsResponse(
     public static RecipeDetailsResponse from(RecipeEntity entity) {
         AuthorResponse author = entity.getAuthor() == null
                 ? null
-                : new AuthorResponse(entity.getAuthor().getEmail(), entity.getAuthor().getEmail());
+                : new AuthorResponse(entity.getAuthor().getUsername(), entity.getAuthor().getEmail());
         return new RecipeDetailsResponse(
                 entity.getId(),
                 entity.getBusinessKey(),

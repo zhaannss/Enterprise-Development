@@ -5,9 +5,15 @@ const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+let accessToken = null;
+
+export const setAccessToken = (token) => {
+  accessToken = token;
+};
+
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("authToken");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  config.headers["X-Correlation-Id"] = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
   return config;
 });
 

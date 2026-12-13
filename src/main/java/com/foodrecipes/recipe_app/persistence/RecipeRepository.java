@@ -22,4 +22,6 @@ public interface RecipeRepository extends JpaRepository<RecipeEntity, UUID> {
                                                                 String title, Pageable pageable);
 
     Page<RecipeEntity> findByAuthorEmail(String email, Pageable pageable);
+
+    Page<RecipeEntity> findByAuthorUsername(String username, Pageable pageable);
 }

@@ -2,35 +2,30 @@ package com.foodrecipes.recipe_app.handler;
 
 import com.foodrecipes.recipe_app.config.RecipeRegistrationService;
 import com.foodrecipes.recipe_app.config.RecipeService;
-import com.foodrecipes.recipe_app.domain.Recipe;
 import com.foodrecipes.recipe_app.domain.RecipeId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
 import java.util.UUID;
-import org.springframework.security.core.Authentication;
-import com.foodrecipes.recipe_app.persistence.RecipeRepository;
-import com.foodrecipes.recipe_app.persistence.RecipeEntity;
-import com.foodrecipes.recipe_app.persistence.UserAccountRepository;
-import com.foodrecipes.recipe_app.domain.RecipeStatus;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 
 @RestController
 @RequestMapping(path = "/api/v1/recipes", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -38,15 +33,10 @@ public class RecipeController {
 
     private final RecipeRegistrationService recipes;
     private final RecipeService statuses;
-    private final RecipeRepository recipeRepository;
-    private final UserAccountRepository users;
 
-    public RecipeController(RecipeRegistrationService recipes, RecipeService statuses,
-                            RecipeRepository recipeRepository, UserAccountRepository users) {
+    public RecipeController(RecipeRegistrationService recipes, RecipeService statuses) {
         this.recipes = recipes;
         this.statuses = statuses;
-        this.recipeRepository = recipeRepository;
-        this.users = users;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -58,13 +48,12 @@ public class RecipeController {
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public ResponseEntity<RecipeDetailsResponse> create(@Valid @RequestBody CreateRecipeRequest request,
                                                         Authentication authentication) {
-        var author = users.findByEmail(authentication.getName()).orElseThrow();
-        RecipeEntity created = recipes.registerFull(RecipeId.newId(), request, author);
+        RecipeDetailsResponse created = recipes.createFor(authentication.getName(), request, RecipeDetailsResponse::from);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
-                .buildAndExpand(created.getId())
+                .buildAndExpand(created.id())
                 .toUri();
-        return ResponseEntity.created(location).body(RecipeDetailsResponse.from(created));
+        return ResponseEntity.created(location).body(created);
     }
 
     @GetMapping("/{id}")
@@ -73,39 +62,29 @@ public class RecipeController {
     @ApiResponse(responseCode = "404", description = "NOT_FOUND",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public RecipeDetailsResponse get(@PathVariable UUID id) {
-        return RecipeDetailsResponse.from(recipeRepository.findById(id).orElseThrow(
-                () -> new com.foodrecipes.recipe_app.domain.RecipeNotFound(new RecipeId(id.toString()))));
+        return recipes.view(new RecipeId(id.toString()), RecipeDetailsResponse::from);
     }
 
     @GetMapping
+    @Operation(summary = "Published recipes, optionally filtered by title or category")
     public Page<RecipeDetailsResponse> list(@RequestParam(required = false) String search,
                                             @RequestParam(required = false) String category,
                                             @PageableDefault(size = 12, sort = "createdAt") Pageable pageable) {
-        Page<RecipeEntity> page;
-        if (search != null && !search.isBlank()) {
-            page = recipeRepository.findByStatusAndTitleContainingIgnoreCase(
-                    RecipeStatus.PUBLISHED, search.trim(), pageable);
-        } else if (category != null && !category.isBlank()) {
-            page = recipeRepository.findByStatusAndCategoryIgnoreCase(
-                    RecipeStatus.PUBLISHED, category.trim(), pageable);
-        } else {
-            page = recipeRepository.findByStatus(RecipeStatus.PUBLISHED, pageable);
-        }
-        return page.map(RecipeDetailsResponse::from);
+        return recipes.published(search, category, pageable, RecipeDetailsResponse::from);
     }
 
     @GetMapping("/my")
+    @Operation(summary = "Recipes written by the caller")
     public Page<RecipeDetailsResponse> my(Authentication authentication,
                                           @PageableDefault(size = 12) Pageable pageable) {
-        return recipeRepository.findByAuthorEmail(authentication.getName(), pageable)
-                .map(RecipeDetailsResponse::from);
+        return recipes.byAuthor(authentication.getName(), pageable, RecipeDetailsResponse::from);
     }
 
     @GetMapping("/pending")
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SENIOR')")
+    @PreAuthorize("hasRole('SENIOR')")
+    @Operation(summary = "Recipes waiting for moderation (SENIOR only)")
     public Page<RecipeDetailsResponse> pending(@PageableDefault(size = 12) Pageable pageable) {
-        return recipeRepository.findByStatus(RecipeStatus.MODERATION, pageable)
-                .map(RecipeDetailsResponse::from);
+        return recipes.pending(pageable, RecipeDetailsResponse::from);
     }
 
     @PostMapping("/{id}/submit")
