@@ -32,7 +32,8 @@ export default function Auth({ mode }) {
       }
       navigate("/profile");
     } catch (err) {
-      setError(err.response?.data?.message || "Authentication failed.");
+      const { code, message, correlationId } = err.response?.data || {};
+      setError([code, message, correlationId].filter(Boolean).join(" · ") || "Authentication failed.");
     } finally {
       setLoading(false);
     }
@@ -48,6 +49,7 @@ export default function Auth({ mode }) {
             {isRegister && <label className="field"><span>Email address</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required /></label>}
             <label className="field password-field"><span>Password</span><div><input type={visible ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength="8" /><button type="button" onClick={() => setVisible(!visible)} aria-label="Show password">{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></label>
             {isRegister && <label className="field"><span>Confirm password</span><input type={visible ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength="8" /></label>}
+            {!isRegister && <Link className="text-link" to="/defense">Open the defense walkthrough</Link>}
             {error && <p className="auth-warning" role="alert">{error}</p>}
             {isRegister && <><p>Use at least 8 characters. Both passwords must match.</p><strong className="form-note">New accounts are registered as JUNIOR.</strong></>}
             <button className="button primary auth-submit" disabled={loading}>{loading ? "Please wait..." : isRegister ? "Create account →" : "Log in →"}</button>

@@ -294,3 +294,21 @@ p { color: var(--muted); line-height: 1.48; }
   .auth-form { padding: 30px 20px 44px; }
   .auth-form h1 { font-size: 2.7rem; }
 }
+
+.defense-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.defense-page > .panel {
+  padding: 1.25rem;
+}
+
+.defense-page .field {
+  max-width: 32rem;
+  margin-bottom: 0.75rem;
+}
+
+.defense-page .button {
+  margin-right: 0.5rem;
+}
